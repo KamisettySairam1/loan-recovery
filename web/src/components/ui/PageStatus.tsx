@@ -1,3 +1,9 @@
+import { MoneyLoader } from "./MoneyLoader";
+
+const pageStatusMetadata = {
+  loadingLabel: "Loading your financial records…",
+};
+
 type PageStatusProps = {
   loading: boolean;
   error: string | null;
@@ -6,7 +12,7 @@ type PageStatusProps = {
 
 export function PageStatus({ loading, error, onRetry }: PageStatusProps) {
   if (loading) {
-    return <p className="page-status" role="status">Loading financial records…</p>;
+    return <MoneyLoader label={pageStatusMetadata.loadingLabel} />;
   }
   if (error) {
     return (

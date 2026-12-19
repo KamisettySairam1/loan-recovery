@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
 import { FormField } from "../components/ui/FormField";
+import { MoneyLoader } from "../components/ui/MoneyLoader";
 import {
   changePassword,
   getProfile,
@@ -16,6 +17,7 @@ const page = {
   description: "Manage your profile, security, and workspace appearance.",
   profile: "Personal details",
   profileDescription: "Keep your account information up to date.",
+  profileLoading: "Loading your account details…",
   password: "Change password",
   passwordDescription: "Confirm your current password before choosing a new one.",
   appearance: "Appearance",
@@ -136,7 +138,7 @@ export function SettingsPage() {
         <div className="panel-heading form-panel-heading">
           <div><h2>{page.profile}</h2><p>{page.profileDescription}</p></div>
         </div>
-        {profileLoading && <p className="page-status" role="status">Loading account details…</p>}
+        {profileLoading && <MoneyLoader label={page.profileLoading} />}
         {profileError && <div className="inline-alert" role="alert">{profileError}</div>}
         {profileSaved && <p className="success-message" role="status">Your account details were saved.</p>}
         {profile && (

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
+import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
 import { LoansPage } from "../pages/LoansPage";
@@ -13,12 +14,16 @@ import { AccessPage } from "../features/authentication/pages/AccessPage";
 import { SessionProvider, useSession } from "./SessionContext";
 import { ThemeProvider } from "./ThemeContext";
 
+const appMetadata = {
+  loadingLabel: "Preparing your financial space…",
+};
+
 function ProtectedApp() {
   const { user, loading } = useSession();
   const location = useLocation();
 
   if (loading) {
-    return <main className="app-loading" role="status">Loading your financial space…</main>;
+    return <MoneyLoader label={appMetadata.loadingLabel} variant="screen" />;
   }
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;

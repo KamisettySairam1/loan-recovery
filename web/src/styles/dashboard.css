@@ -122,7 +122,49 @@ h2 { color: #35463f; font: 700 14px "Manrope", sans-serif; }
 .access-switch { margin: 19px 0 0; color: #75847c; font-size: 11px; text-align: center; }
 .access-switch a { color: #315da9; font-weight: 700; }
 .password-guidance { margin: -7px 0 0; color: #839189; font-size: 10px; line-height: 1.5; }
-.app-loading { display: grid; min-height: 100vh; place-items: center; color: #66776e; font-size: 13px; }
+.money-loader-screen { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 42%, #edf3fc 0, #f7f9fc 62%, #f9fafc 100%); }
+.money-loader-card { display: grid; width: min(100%, 320px); justify-items: center; gap: 7px; padding: 28px 30px 25px; background: #fff; border: 1px solid #e6ecf5; border-radius: 19px; box-shadow: 0 18px 55px #253c6115; }
+.money-loader-visual { display: block; width: 112px; height: 92px; margin: 0 auto 4px; overflow: visible; }
+.money-loader-shadow { fill: #172f5b; opacity: .08; }
+.money-loader-orbit { fill: none; stroke: #c9d9f1; stroke-dasharray: 2 5; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: money-loader-orbit 16s linear infinite; }
+.money-loader-note-back { animation: money-loader-note-float 2.8s ease-in-out infinite; }
+.money-loader-note-back > g > rect:first-child { fill: #dce8f8; stroke: #a9bfdf; stroke-width: 1.2; }
+.money-loader-note-front { animation: money-loader-note-float 2.8s ease-in-out -.8s infinite; }
+.money-loader-note-front > g > rect:first-child { fill: #f4f8ff; stroke: #7898c9; stroke-width: 1.2; }
+.money-loader-note-frame { fill: none; stroke: #7d9dce; stroke-width: .8; opacity: .55; }
+.money-loader-note-symbol { fill: #4a70b3; font-family: "DM Sans", sans-serif; font-size: 14px; font-weight: 700; }
+.money-loader-coin { animation: money-loader-coin-float 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.money-loader-coin-shadow { fill: #345b9a; opacity: .2; }
+.money-loader-coin-face { fill: #4b76c5; stroke: #fff; stroke-width: 2; }
+.money-loader-coin-ring { fill: none; stroke: #c2d4f2; stroke-width: 1.4; }
+.money-loader-coin-symbol { fill: #fff; font-family: "DM Sans", sans-serif; font-size: 17px; font-weight: 700; }
+.money-loader-spark { fill: #7197d5; transform-box: fill-box; transform-origin: center; animation: money-loader-spark 1.8s ease-in-out infinite; }
+.money-loader-spark-two { animation-delay: -.9s; }
+.money-loader-brand { color: #3568c8; font: 800 11px "Manrope", sans-serif; letter-spacing: 2px; text-transform: uppercase; }
+.money-loader-tagline { margin: -4px 0 3px; color: #8794a9; font-size: 9px; letter-spacing: .25px; }
+.money-loader-label { margin: 0; color: #53627a; font-size: 12px; font-weight: 600; }
+.money-loader-track { display: block; width: 126px; height: 3px; overflow: hidden; background: #e8eef8; border-radius: 99px; }
+.money-loader-track > span { display: block; width: 36%; height: 100%; background: linear-gradient(90deg, #6e94d4, #3568c8); border-radius: inherit; animation: money-loader-progress 1.45s ease-in-out infinite; }
+.money-loader-card .money-loader-track { margin-top: 5px; }
+.money-loader-inline { display: inline-flex; min-height: 68px; max-width: 100%; align-items: center; gap: 7px; padding: 5px 13px 5px 7px; margin: 10px 0; background: #fff; border: 1px solid #e6ecf5; border-radius: 10px; box-shadow: 0 3px 12px #253c6108; }
+.money-loader-inline .money-loader-visual { width: 68px; height: 58px; flex: 0 0 auto; margin: 0; }
+.money-loader-inline-copy { display: grid; gap: 6px; min-width: 0; }
+.money-loader-inline .money-loader-label { color: #687790; font-size: 10px; white-space: nowrap; }
+.money-loader-inline .money-loader-track { width: min(118px, 30vw); }
+@keyframes money-loader-orbit { to { transform: rotate(360deg); } }
+@keyframes money-loader-note-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes money-loader-coin-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(4deg); } }
+@keyframes money-loader-spark { 0%, 100% { opacity: .35; transform: scale(.75); } 50% { opacity: 1; transform: scale(1.25); } }
+@keyframes money-loader-progress { from { transform: translateX(-140%); } to { transform: translateX(380%); } }
+@media (prefers-reduced-motion: reduce) {
+  .money-loader-orbit,
+  .money-loader-note-back,
+  .money-loader-note-front,
+  .money-loader-coin,
+  .money-loader-spark,
+  .money-loader-track > span { animation: none; }
+  .money-loader-track > span { width: 68%; }
+}
 .not-found-page { display: grid; justify-items: start; gap: 9px; padding: 28px 0; }
 .not-found-page h1, .not-found-page p { margin-bottom: 0; }
 .page-footer { padding: 16px 2px 0; color: #98a39e; font-size: 10px; }

@@ -86,6 +86,19 @@ body[data-theme="dark"] td,
 body[data-theme="dark"] .follow-up-link {
   border-color: #2d3a4e;
 }
+body[data-theme="dark"] .money-loader-screen { background: radial-gradient(ellipse at 50% 42%, #1b2940 0, #111722 66%, #111722 100%); }
+body[data-theme="dark"] .money-loader-card,
+body[data-theme="dark"] .money-loader-inline { background: #1a2433; border-color: #2d3a4e; }
+body[data-theme="dark"] .money-loader-tagline,
+body[data-theme="dark"] .money-loader-label { color: #aab6c9; }
+body[data-theme="dark"] .money-loader-track { background: #2d3a4e; }
+body[data-theme="dark"] .money-loader-orbit { stroke: #425675; }
+body[data-theme="dark"] .money-loader-note-back > g > rect:first-child { fill: #263650; stroke: #5e7eaf; }
+body[data-theme="dark"] .money-loader-note-front > g > rect:first-child { fill: #202f47; stroke: #7596ca; }
+body[data-theme="dark"] .money-loader-note-frame { stroke: #89a9d8; }
+body[data-theme="dark"] .money-loader-note-symbol { fill: #a9c2ee; }
+body[data-theme="dark"] .money-loader-coin-face { fill: #3568c8; }
+body[data-theme="dark"] .money-loader-coin-ring { stroke: #a9c2ee; }
 body[data-theme="dark"] .brand,
 body[data-theme="dark"] .profile-copy strong,
 body[data-theme="dark"] h1,
