@@ -1,17 +1,17 @@
 const navigationItems = [
-  { label: "Overview", href: "#overview", icon: "▦", active: true },
-  { label: "Loan accounts", href: "#accounts", icon: "▤", count: "12" },
-  { label: "Payments", href: "#payments", icon: "↗" },
-  { label: "Customers", href: "#customers", icon: "♙" },
+  { label: "Overview", href: "#overview", icon: "⌂", active: true },
+  { label: "Transactions", href: "#transactions", icon: "₹" },
+  { label: "Loans", href: "#accounts", icon: "▤", count: "4" },
+  { label: "Groups", href: "#groups", icon: "♙" },
   { label: "Reports", href: "#reports", icon: "▥" },
 ];
 
 export function Sidebar() {
   return (
     <aside className="sidebar">
-      <a className="brand" href="#overview" aria-label="Loan Agency home">
-        <span className="brand-mark">L</span>
-        <span>Loan Agency</span>
+      <a className="brand" href="#overview" aria-label="DhanSetu home">
+        <span className="brand-mark">D</span>
+        <span>DhanSetu</span>
       </a>
 
       <div className="nav-caption">WORKSPACE</div>

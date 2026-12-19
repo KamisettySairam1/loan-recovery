@@ -1,6 +1,6 @@
-# Loan Recovery
+# DhanSetu
 
-A web application starter for organizing loan accounts and recovery activity. **Loan Agency** is a temporary product name and can be changed when the final name is decided.
+A local-first financial management platform with Django/PostgreSQL-ready architecture. **DhanSetu** means “bridge of wealth” and the temporary tagline is “Your Money. Your Trust. Your Control.”
 
 ## Architecture
 
@@ -127,6 +127,6 @@ Add backend capabilities under `api/apps/<domain>/` and frontend capabilities un
 
 ## Current scope
 
-The web dashboard demonstrates portfolio metrics, collection progress, follow-up counts, and a recent accounts table. Those values and borrower names are sample data in `web/src/features/dashboard/data/demo-data.ts`. The API currently provides a health endpoint and Django admin; loan-management endpoints, login flows, and loan-data models and persistence are future work.
+The web dashboard provides a DhanSetu personal-finance overview with synthetic local-demo records, accurate rupee formatting, income/expense totals, lent/borrowed summaries, and transaction entry through IndexedDB. The browser database is local to the current browser and is not a shared or authenticated financial backend.
 
-When the final product name is chosen, update the visible brand in `web/src/components/layout/Sidebar.tsx`, the footer in `web/src/pages/DashboardPage.tsx`, and the document title and description in `web/index.html`.
+The Django API includes a health endpoint and an authenticated finance transaction foundation. Finance records use PostgreSQL `DecimalField` values, user scoping, idempotency keys, and append-only audit events. Login UI, groups, agreements, evidence storage, repayment schedules, notification providers, AI, and regulated lending marketplace operations remain future work and must not be represented as active integrations.

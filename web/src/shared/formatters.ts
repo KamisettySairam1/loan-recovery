@@ -1,6 +1,7 @@
-const currencyFormatter = new Intl.NumberFormat("en-US", {
+const currencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
-  currency: "USD",
+  currency: "INR",
+  maximumFractionDigits: 2,
 });
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -11,6 +12,10 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
 
 export function formatCurrency(amount: number): string {
   return currencyFormatter.format(amount);
+}
+
+export function formatPaise(amountPaise: number): string {
+  return currencyFormatter.format(amountPaise / 100);
 }
 
 export function formatDueDate(isoDate: string): string {
