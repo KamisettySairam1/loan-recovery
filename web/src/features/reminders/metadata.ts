@@ -1,0 +1,15 @@
+export const reminderPage = {
+  eyebrow: "STAY ON TRACK",
+  title: "Reminders & alerts",
+  description: "Schedule personal follow-ups and see what needs your attention.",
+  formTitle: "Create a reminder",
+  formDescription: "Choose when you want this reminder to become due.",
+  submitLabel: "Create reminder",
+  listTitle: "Your reminders",
+  emptyTitle: "Nothing scheduled",
+  emptyDescription: "Create a reminder for a payment, review, or follow-up.",
+  dueLabel: "Due",
+  overdueLabel: "Overdue",
+  completedLabel: "Completed",
+  upcomingLabel: "Upcoming",
+} as const;

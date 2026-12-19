@@ -41,6 +41,62 @@ class SessionAuthenticationTests(APITestCase):
             False,
         )
 
+    def test_profile_update_and_password_change_require_authenticated_user(self):
+        user = get_user_model().objects.create_user(
+            username="profile-member",
+            email="profile@example.test",
+            password="Secure-test-password-412!",
+        )
+        self.client.force_login(user)
+
+        updated_profile = self.client.patch(
+            reverse("accounts:profile"),
+            {
+                "username": "profile-member",
+                "email": "updated@example.test",
+                "first_name": "Sample",
+                "last_name": "Member",
+                "mobile_number": "+15555550123",
+            },
+            format="json",
+        )
+        self.assertEqual(updated_profile.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.mobile_number, "+15555550123")
+
+        changed_password = self.client.post(
+            reverse("accounts:password-change"),
+            {
+                "current_password": "Secure-test-password-412!",
+                "new_password": "Another-secure-test-password-98!",
+            },
+            format="json",
+        )
+        self.assertEqual(changed_password.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Another-secure-test-password-98!"))
+        self.assertTrue(
+            self.client.get(reverse("accounts:session")).json()["authenticated"]
+        )
+
+    def test_password_change_rejects_an_incorrect_current_password(self):
+        user = get_user_model().objects.create_user(
+            username="profile-password-member",
+            password="Secure-test-password-412!",
+        )
+        self.client.force_login(user)
+
+        response = self.client.post(
+            reverse("accounts:password-change"),
+            {
+                "current_password": "wrong-password",
+                "new_password": "Another-secure-test-password-98!",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
 
 class CsrfSessionTests(TestCase):
     def test_registration_requires_a_valid_csrf_token(self):

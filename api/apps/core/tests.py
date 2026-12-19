@@ -60,6 +60,8 @@ class LocalSampleDataCommandTests(TestCase):
         self.assertEqual(summary["balance"], "126700.00")
         self.assertEqual(summary["lent"], "18000.00")
         self.assertEqual(summary["borrowed"], "7500.00")
+        self.assertEqual(summary["net_position"], "137200.00")
+        self.assertEqual(summary["savings_rate"], "49.09")
         self.assertEqual(len(summary["monthly_cash_flow"]), 6)
 
     @override_settings(DEBUG=False)

@@ -39,6 +39,7 @@ class FinancialSummaryView(APIView):
         month_start = date(today.year, today.month, 1)
         current_transactions = FinanceTransaction.objects.filter(
             user=request.user,
+            is_deleted=False,
             transaction_date__gte=month_start,
             transaction_date__lte=today,
         )
@@ -48,10 +49,17 @@ class FinancialSummaryView(APIView):
         )
         income = current_totals["income"] or Decimal("0.00")
         expenses = current_totals["expenses"] or Decimal("0.00")
+        category_breakdown = list(
+            current_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
+            .values("category")
+            .annotate(amount=Sum("amount"))
+            .order_by("-amount", "category")
+        )
 
         monthly_records = (
             FinanceTransaction.objects.filter(
                 user=request.user,
+                is_deleted=False,
                 transaction_date__gte=six_month_window(today)[0],
                 transaction_date__lte=today,
             )
@@ -85,6 +93,12 @@ class FinancialSummaryView(APIView):
         balance = FinanceAccount.objects.filter(user=request.user).aggregate(
             total=Sum("balance")
         )["total"] or Decimal("0.00")
+        net_position = balance + lent - borrowed
+        savings_rate = (
+            ((income - expenses) / income * Decimal("100")).quantize(Decimal("0.01"))
+            if income
+            else Decimal("0.00")
+        )
         payload = {
             "income": income,
             "expenses": expenses,
@@ -92,7 +106,10 @@ class FinancialSummaryView(APIView):
             "lent": lent,
             "borrowed": borrowed,
             "cash_flow": income - expenses,
+            "net_position": net_position,
+            "savings_rate": savings_rate,
             "monthly_cash_flow": cash_flow,
+            "category_breakdown": category_breakdown,
         }
         serializer = FinancialSummarySerializer(payload)
         return Response(serializer.data)

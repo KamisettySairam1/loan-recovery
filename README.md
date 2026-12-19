@@ -9,7 +9,7 @@ A personal finance management platform built with React, TypeScript, Django REST
 - **Database:** PostgreSQL, started locally with Docker Compose.
 - **Authentication foundation:** a custom Django user model is configured from the first migration. DRF uses Django session authentication, CSRF protection, and authenticated-by-default API permissions. The app supports account registration, login, and logout.
 - **Deployment:** two Vercel projects from this monorepo: one rooted at `web/` and one rooted at `api/`.
-- **Routing:** React Router with client-side routes for overview, transactions, loans, groups, reports, and settings.
+- **Routing:** React Router with client-side routes for overview, transactions, loans, groups, reminders, reports, and account preferences.
 
 Django is the starting choice because its built-in authentication, permissions, migrations, ORM, and admin provide a solid base for an account-oriented business application. PostgreSQL is used for reliable transactions and exact decimal storage. Financial amounts should use Python `Decimal` and database `DecimalField`, never binary floating point.
 
@@ -54,6 +54,7 @@ npm run dev
 ```
 
 Vite prints the web app URL. Requests under `/api/` are proxied to the Django development server, so the browser uses the same-origin development URL.
+Local Django configuration trusts Vite's default port (`5173`) and its next port (`5174`) when the default is already in use.
 Create your personal account at `http://localhost:5173/register`; the app creates a protected Django session.
 
 To populate a local account with synthetic records for checking the dashboard, reports, loans, and groups, run this from the repository root while Django is in debug mode:
@@ -113,12 +114,13 @@ Commit generated Django migrations with the model changes that require them.
 │   ├── AGENTS.md             # Backend, authentication, and financial-data rules
 │   ├── .python-version       # Vercel Python runtime
 │   ├── apps/
-│   │   ├── accounts/         # Authentication and user accounts
+│   │   ├── accounts/         # Authentication and user profiles
 │   │   ├── core/             # Health endpoint and core API concerns
 │   │   ├── finance/          # Accounts, transactions, and audit history
 │   │   ├── groups/           # Financial groups and contributions
 │   │   ├── loans/            # Personal loan records
 │   │   ├── preferences/      # User preferences
+├── reminders/        # User-scoped due-date reminders
 │   │   └── reports/          # Financial summaries and cash flow
 │   ├── config/               # Django settings and ASGI/WSGI entry points
 │   ├── manage.py
@@ -146,14 +148,18 @@ The application is organized by domain so each screen consumes a purpose-built A
 | Web feature | Django module | API |
 | --- | --- | --- |
 | Authentication | `apps.accounts` | `/api/v1/auth/` |
+| Account profile | `apps.accounts` | `/api/v1/auth/profile/`, `/api/v1/auth/password/` |
 | Transactions and accounts | `apps.finance` | `/api/v1/finance/transactions/`, `/api/v1/finance/accounts/` |
 | Loans | `apps.loans` | `/api/v1/loans/` |
 | Financial groups | `apps.groups` | `/api/v1/groups/`, `/api/v1/groups/contributions/` |
+| Reminders and alerts | `apps.reminders` | `/api/v1/reminders/` |
 | Reports and cash flow | `apps.reports` | `/api/v1/reports/summary/` |
 | User preferences | `apps.preferences` | `/api/v1/preferences/theme/` |
 
-Financial APIs require a Django session and scope data to the authenticated user or their group memberships. Session mutations use CSRF protection. Personal transactions, loan records, groups, group contributions, account balances, audit events, and preferences are persisted in PostgreSQL. The frontend feature modules own their API contracts, while shared UI components provide consistent metadata-driven tables, form fields, tooltips, and charts. Light theme is the default; signed-in theme preferences are synchronized with the API.
+Financial APIs require a Django session and scope data to the authenticated user or their group memberships. Session mutations use CSRF protection. Personal transactions, loan records, groups, group contributions, account balances, reminders, audit events, and preferences are persisted in PostgreSQL. Transactions support editing and audited deletion; deleted transactions are hidden from active lists and reports while their history is retained. The frontend feature modules own their API contracts, while shared UI components provide consistent metadata-driven tables, form fields, tooltips, and charts. Light theme is the default; signed-in theme preferences are synchronized with the API. Reminders surface as in-app due and overdue alerts when their due time is reached; no email or SMS delivery provider is configured.
 
-The implemented product foundation includes account registration/login/logout, transaction and account creation/listing, loan record creation/listing, group creation/listing, cash-flow reporting, and theme preferences. Repayment allocations, invitation/approval workflows, expense splitting, e-signatures, evidence storage, notification providers, AI, and regulated lending marketplace operations are not yet implemented.
+The overview report API provides monthly income and expense totals, tracked account balance and net position, outstanding loan balances, savings rate, monthly cash flow, and expense totals by category.
+
+The implemented product foundation includes account registration/login/logout, profile and password management, transaction creation/listing/editing/deletion, account creation/listing, loan record creation/listing, group creation/listing, due-date reminders, cash-flow reporting, and theme preferences. Repayment allocations, invitation/approval workflows, expense splitting, e-signatures, evidence storage, email/SMS notification providers, AI, and regulated lending marketplace operations are not yet implemented.
 
 An empty account starts with no records; the UI presents clear empty states and lets the user create supported records. No shared or public financial sample endpoint is used.

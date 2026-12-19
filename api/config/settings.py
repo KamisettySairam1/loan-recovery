@@ -25,7 +25,10 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
+        (
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:5174,http://127.0.0.1:5174"
+        ),
     ).split(",")
     if origin.strip()
 ]
@@ -33,10 +36,26 @@ CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         "DJANGO_CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
+        (
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:5174,http://127.0.0.1:5174"
+        ),
     ).split(",")
     if origin.strip()
 ]
+if DEBUG:
+    local_web_origins = (
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    )
+    for allowed_origins in (CSRF_TRUSTED_ORIGINS, CORS_ALLOWED_ORIGINS):
+        allowed_origins.extend(
+            origin
+            for origin in local_web_origins
+            if origin not in allowed_origins
+        )
 CORS_ALLOW_CREDENTIALS = True
 
 INSTALLED_APPS = [
@@ -55,6 +74,7 @@ INSTALLED_APPS = [
     "apps.groups.apps.GroupsConfig",
     "apps.reports.apps.ReportsConfig",
     "apps.preferences.apps.PreferencesConfig",
+    "apps.reminders.apps.RemindersConfig",
 ]
 
 MIDDLEWARE = [

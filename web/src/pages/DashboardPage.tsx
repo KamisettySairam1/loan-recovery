@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { DataTable } from "../components/ui/DataTable";
+import { BarChart } from "../components/ui/BarChart";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
 import { listTransactions } from "../features/transactions/api";
@@ -22,12 +23,48 @@ const page = {
   emptyDescription: "Your transactions will appear here as you record them.",
   addAction: "Add transaction",
   metrics: [
-    { key: "income", label: "Income this month", tone: "mint", icon: "↗" },
-    { key: "expenses", label: "Expenses this month", tone: "peach", icon: "↘" },
-    { key: "balance", label: "Account balances", tone: "blue", icon: "₹" },
-    { key: "lent", label: "Money lent", tone: "mint", icon: "↗" },
-    { key: "borrowed", label: "Money borrowed", tone: "peach", icon: "↘" },
-    { key: "cash_flow", label: "Cash flow this month", tone: "blue", icon: "≈" },
+    {
+      key: "net_position",
+      label: "Tracked net position",
+      description: "Account balances + money owed to you − money you owe.",
+      tone: "blue",
+      icon: "Σ",
+    },
+    {
+      key: "balance",
+      label: "Account balances",
+      description: "Total across your tracked cash, bank, and savings accounts.",
+      tone: "blue",
+      icon: "₹",
+    },
+    {
+      key: "income",
+      label: "Income this month",
+      description: "Income recorded since the start of this month.",
+      tone: "mint",
+      icon: "↗",
+    },
+    {
+      key: "expenses",
+      label: "Expenses this month",
+      description: "Spending recorded since the start of this month.",
+      tone: "loss",
+      icon: "↘",
+    },
+    {
+      key: "lent",
+      label: "Money owed to you",
+      description: "Outstanding amount you have lent to others.",
+      tone: "blue",
+      icon: "↗",
+    },
+    {
+      key: "borrowed",
+      label: "Money you owe",
+      description: "Outstanding amount you have borrowed.",
+      tone: "blue",
+      icon: "↘",
+    },
   ],
 } as const;
 
@@ -93,19 +130,49 @@ export function DashboardPage() {
                 <span className={`metric-icon ${metric.tone}`} aria-hidden="true">{metric.icon}</span>
               </div>
               <div className="metric-value">{formatMoney(metricValues[metric.key])}</div>
+              <p className="metric-description">{metric.description}</p>
             </article>
           ))}
         </section>
       )}
 
       {!loading && !error && summary && (
-        <LineChart
-          title={reportPage.chartTitle}
-          description={reportPage.chartDescription}
-          points={chartPoints}
-          series={chartSeries}
-          emptyDescription={reportPage.emptyChartDescription}
-        />
+        <>
+          <section className="overview-insights" aria-label="Monthly performance">
+            <div className="overview-insight">
+              <span>Net cash flow this month</span>
+              <strong className={summary.cash_flow.startsWith("-") ? "loss-value" : "positive-value"}>
+                {formatMoney(summary.cash_flow)}
+              </strong>
+              <p>Income minus expenses recorded this month.</p>
+            </div>
+            <div className="overview-insight">
+              <span>Savings rate</span>
+              <strong className={summary.savings_rate.startsWith("-") ? "loss-value" : "positive-value"}>
+                {summary.savings_rate}%
+              </strong>
+              <p>Share of this month’s income remaining after expenses.</p>
+            </div>
+          </section>
+          <div className="overview-chart-grid">
+            <LineChart
+              title={reportPage.chartTitle}
+              description={reportPage.chartDescription}
+              points={chartPoints}
+              series={chartSeries}
+              emptyDescription={reportPage.emptyChartDescription}
+            />
+            <BarChart
+              title="Where spending went"
+              description="Your spending by category this month."
+              items={summary.category_breakdown.map((item) => ({
+                label: item.category,
+                value: item.amount,
+              }))}
+              emptyDescription="Expense categories will appear here as you record spending."
+            />
+          </div>
+        </>
       )}
 
       <section className="panel transactions-panel">

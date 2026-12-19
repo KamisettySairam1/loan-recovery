@@ -8,11 +8,22 @@ export const transactionPage = {
   title: "Transactions",
   description: "Review and record income, spending, transfers and repayments.",
   createLabel: "Add transaction",
+  closeLabel: "Close",
   emptyTitle: "No transactions yet",
   emptyDescription: "Your financial activity will appear here when you add a record.",
   formTitle: "Add a transaction",
   formDescription: "Record a financial activity in your account.",
   successMessage: "Transaction saved.",
+  editFormTitle: "Edit transaction",
+  editFormDescription: "Update the details for this financial activity.",
+  saveChangesLabel: "Save changes",
+  editActionLabel: "Edit",
+  deleteActionLabel: "Delete",
+  actionsColumnLabel: "Actions",
+  updatedMessage: "Transaction updated.",
+  deletedMessage: "Transaction deleted.",
+  deleteConfirmation: (description: string) =>
+    `Delete "${description}"? This will remove it from your active records and cannot be undone.`,
 };
 
 export const transactionKindOptions: SelectOption[] = [

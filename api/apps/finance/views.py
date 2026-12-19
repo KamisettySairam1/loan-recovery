@@ -22,10 +22,13 @@ class FinanceAccountViewSet(viewsets.ModelViewSet):
 class FinanceTransactionViewSet(viewsets.ModelViewSet):
     serializer_class = FinanceTransactionSerializer
     permission_classes = [permissions.IsAuthenticated]
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
-        return FinanceTransaction.objects.filter(user=self.request.user)
+        return FinanceTransaction.objects.filter(
+            user=self.request.user,
+            is_deleted=False,
+        )
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -39,6 +42,11 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
                 idempotency_key=idempotency_key,
             ).first()
             if existing:
+                if existing.is_deleted:
+                    return Response(
+                        {"detail": "This transaction was previously deleted."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
                 return Response(
                     FinanceTransactionSerializer(existing).data,
                     status=status.HTTP_200_OK,
@@ -55,3 +63,30 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
         )
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        previous_state = audit_snapshot(
+            FinanceTransactionSerializer(serializer.instance).data
+        )
+        record = serializer.save()
+        FinancialAuditEvent.objects.create(
+            user=self.request.user,
+            transaction=record,
+            action="updated",
+            previous_state=previous_state,
+            new_state=audit_snapshot(FinanceTransactionSerializer(record).data),
+        )
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        previous_state = audit_snapshot(FinanceTransactionSerializer(instance).data)
+        instance.is_deleted = True
+        instance.save(update_fields=["is_deleted"])
+        FinancialAuditEvent.objects.create(
+            user=self.request.user,
+            transaction=instance,
+            action="deleted",
+            previous_state=previous_state,
+            new_state={"is_deleted": True},
+        )

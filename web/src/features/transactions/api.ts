@@ -27,6 +27,28 @@ export function createTransaction(
   });
 }
 
+export function updateTransaction(
+  id: string,
+  input: TransactionInput,
+  csrfToken: string,
+): Promise<TransactionRecord> {
+  return apiRequest<TransactionRecord>(`/finance/transactions/${id}/`, {
+    method: "PATCH",
+    body: input,
+    csrfToken,
+  });
+}
+
+export function deleteTransaction(
+  id: string,
+  csrfToken: string,
+): Promise<void> {
+  return apiRequest<void>(`/finance/transactions/${id}/`, {
+    method: "DELETE",
+    csrfToken,
+  });
+}
+
 export async function listAccounts(
   signal?: AbortSignal,
 ): Promise<FinanceAccountRecord[]> {

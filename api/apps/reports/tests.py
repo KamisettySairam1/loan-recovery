@@ -38,6 +38,15 @@ class FinancialSummaryTests(APITestCase):
             description="Groceries",
             transaction_date="2026-12-11",
         )
+        FinanceTransaction.objects.create(
+            user=self.user,
+            kind=FinanceTransaction.Kind.INCOME,
+            amount=Decimal("900.00"),
+            category="business",
+            description="Deleted income",
+            transaction_date="2026-12-12",
+            is_deleted=True,
+        )
         Loan.objects.create(
             user=self.user,
             counterparty_name="Aarav Sharma",
@@ -54,4 +63,10 @@ class FinancialSummaryTests(APITestCase):
         self.assertEqual(response.json()["balance"], "125.00")
         self.assertEqual(response.json()["lent"], "150.00")
         self.assertEqual(response.json()["cash_flow"], "400.00")
+        self.assertEqual(response.json()["net_position"], "275.00")
+        self.assertEqual(response.json()["savings_rate"], "80.00")
+        self.assertEqual(
+            response.json()["category_breakdown"],
+            [{"category": "food", "amount": "100.00"}],
+        )
         self.assertEqual(len(response.json()["monthly_cash_flow"]), 6)

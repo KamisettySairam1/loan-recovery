@@ -61,6 +61,7 @@ class FinanceTransaction(models.Model):
     description = models.CharField(max_length=240)
     transaction_date = models.DateField()
     idempotency_key = models.CharField(max_length=64, blank=True)
+    is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

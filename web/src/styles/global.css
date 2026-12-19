@@ -2,7 +2,7 @@
 
 :root {
   font-family: "DM Sans", sans-serif;
-  color: #23332f;
+  color: #27364d;
   background: #f5f7f8;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -16,5 +16,7 @@
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, a { font: inherit; }
 a { color: inherit; text-decoration: none; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid #328d74; outline-offset: 3px; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid #3568c8; outline-offset: 3px; }
+:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+:root[data-input-mode="pointer"] :focus { outline: none !important; box-shadow: none !important; }

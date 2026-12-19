@@ -16,6 +16,10 @@ type DataTableProps<Row> = {
   getRowKey: (row: Row) => string;
   emptyTitle: string;
   emptyDescription: string;
+  actions?: {
+    label: string;
+    render: (row: Row) => ReactNode;
+  };
 };
 
 export function DataTable<Row>({
@@ -24,6 +28,7 @@ export function DataTable<Row>({
   getRowKey,
   emptyTitle,
   emptyDescription,
+  actions,
 }: DataTableProps<Row>) {
   if (rows.length === 0) {
     return (
@@ -52,6 +57,7 @@ export function DataTable<Row>({
                 </AppTooltip>
               </th>
             ))}
+            {actions && <th scope="col">{actions.label}</th>}
           </tr>
         </thead>
         <tbody>
@@ -65,6 +71,9 @@ export function DataTable<Row>({
                   {column.render(row)}
                 </td>
               ))}
+              {actions && (
+                <td className="row-actions-cell">{actions.render(row)}</td>
+              )}
             </tr>
           ))}
         </tbody>
