@@ -2,8 +2,21 @@ from django.db import transaction
 from rest_framework import permissions, status, viewsets
 from rest_framework.response import Response
 
-from .models import FinanceTransaction, FinancialAuditEvent
-from .serializers import FinanceTransactionSerializer
+from apps.core.audit import audit_snapshot
+from .models import FinanceAccount, FinanceTransaction, FinancialAuditEvent
+from .serializers import FinanceAccountSerializer, FinanceTransactionSerializer
+
+
+class FinanceAccountViewSet(viewsets.ModelViewSet):
+    serializer_class = FinanceAccountSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        return FinanceAccount.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
 
 
 class FinanceTransactionViewSet(viewsets.ModelViewSet):
@@ -38,7 +51,7 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
             user=request.user,
             transaction=record,
             action="created",
-            new_state=FinanceTransactionSerializer(record).data,
+            new_state=audit_snapshot(FinanceTransactionSerializer(record).data),
         )
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)

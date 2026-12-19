@@ -1,31 +1,12 @@
-const currencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 2,
+const integerFormatter = new Intl.NumberFormat("en-IN", {
+  maximumFractionDigits: 0,
 });
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-export function formatCurrency(amount: number): string {
-  return currencyFormatter.format(amount);
-}
-
-export function formatPaise(amountPaise: number): string {
-  return currencyFormatter.format(amountPaise / 100);
-}
-
-export function formatDueDate(isoDate: string): string {
-  const dueDate = new Date(`${isoDate}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const daysUntilDue = Math.round((dueDate.getTime() - today.getTime()) / 86_400_000);
-  if (daysUntilDue === 0) return "Today";
-  if (daysUntilDue === -1) return "Yesterday";
-
-  return dateFormatter.format(dueDate);
+export function formatMoney(amount: string, currency = "INR"): string {
+  const parsed = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(amount);
+  if (!parsed) throw new Error("The API returned an invalid monetary amount.");
+  const [, sign, whole, decimals = ""] = parsed;
+  const symbol = currency === "INR" ? "₹" : currency;
+  const fraction = decimals.padEnd(2, "0");
+  return `${sign}${symbol}${integerFormatter.format(BigInt(whole))}.${fraction}`;
 }

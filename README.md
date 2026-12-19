@@ -1,14 +1,15 @@
 # DhanSetu
 
-A local-first financial management platform with Django/PostgreSQL-ready architecture. **DhanSetu** means “bridge of wealth” and the temporary tagline is “Your Money. Your Trust. Your Control.”
+A personal finance management platform built with React, TypeScript, Django REST Framework, and PostgreSQL. **DhanSetu** means “bridge of wealth”; its tagline is “Your Money. Your Trust. Your Control.”
 
 ## Architecture
 
 - **Web:** React, TypeScript, and Vite in `web/`.
 - **API:** Django and Django REST Framework in `api/`.
 - **Database:** PostgreSQL, started locally with Docker Compose.
-- **Authentication foundation:** a custom Django user model is configured from the first migration. DRF uses Django session authentication, CSRF protection, and authenticated-by-default API permissions. Login/logout endpoints and the login UI are not implemented yet.
+- **Authentication foundation:** a custom Django user model is configured from the first migration. DRF uses Django session authentication, CSRF protection, and authenticated-by-default API permissions. The app supports account registration, login, and logout.
 - **Deployment:** two Vercel projects from this monorepo: one rooted at `web/` and one rooted at `api/`.
+- **Routing:** React Router with client-side routes for overview, transactions, loans, groups, reports, and settings.
 
 Django is the starting choice because its built-in authentication, permissions, migrations, ORM, and admin provide a solid base for an account-oriented business application. PostgreSQL is used for reliable transactions and exact decimal storage. Financial amounts should use Python `Decimal` and database `DecimalField`, never binary floating point.
 
@@ -38,7 +39,6 @@ py -m venv api\.venv
 .\api\.venv\Scripts\Activate.ps1
 python -m pip install -r api\requirements.txt
 python api\manage.py migrate
-python api\manage.py createsuperuser
 python api\manage.py runserver
 ```
 
@@ -54,6 +54,15 @@ npm run dev
 ```
 
 Vite prints the web app URL. Requests under `/api/` are proxied to the Django development server, so the browser uses the same-origin development URL.
+Create your personal account at `http://localhost:5173/register`; the app creates a protected Django session.
+
+To populate a local account with synthetic records for checking the dashboard, reports, loans, and groups, run this from the repository root while Django is in debug mode:
+
+```powershell
+python api\manage.py load_local_sample_data --username your-username
+```
+
+The command is idempotent and only writes to the selected account. It is disabled when `DJANGO_DEBUG` is false. Sample transactions are dated across the most recent six months so the cash-flow chart has data to display.
 
 ## Vercel deployment
 
@@ -104,8 +113,13 @@ Commit generated Django migrations with the model changes that require them.
 │   ├── AGENTS.md             # Backend, authentication, and financial-data rules
 │   ├── .python-version       # Vercel Python runtime
 │   ├── apps/
-│   │   ├── accounts/         # Custom user model and account administration
-│   │   └── core/             # Health endpoint and core API concerns
+│   │   ├── accounts/         # Authentication and user accounts
+│   │   ├── core/             # Health endpoint and core API concerns
+│   │   ├── finance/          # Accounts, transactions, and audit history
+│   │   ├── groups/           # Financial groups and contributions
+│   │   ├── loans/            # Personal loan records
+│   │   ├── preferences/      # User preferences
+│   │   └── reports/          # Financial summaries and cash flow
 │   ├── config/               # Django settings and ASGI/WSGI entry points
 │   ├── manage.py
 │   └── requirements.txt
@@ -125,8 +139,21 @@ Commit generated Django migrations with the model changes that require them.
 
 Add backend capabilities under `api/apps/<domain>/` and frontend capabilities under `web/src/features/<domain>/`. See the root and API `AGENTS.md` files for project-specific boundaries and safety rules.
 
-## Current scope
+## Product modules
 
-The web dashboard provides a DhanSetu personal-finance overview with synthetic local-demo records, accurate rupee formatting, income/expense totals, lent/borrowed summaries, and transaction entry through IndexedDB. The browser database is local to the current browser and is not a shared or authenticated financial backend.
+The application is organized by domain so each screen consumes a purpose-built API backed by user-owned database records:
 
-The Django API includes a health endpoint and an authenticated finance transaction foundation. Finance records use PostgreSQL `DecimalField` values, user scoping, idempotency keys, and append-only audit events. Login UI, groups, agreements, evidence storage, repayment schedules, notification providers, AI, and regulated lending marketplace operations remain future work and must not be represented as active integrations.
+| Web feature | Django module | API |
+| --- | --- | --- |
+| Authentication | `apps.accounts` | `/api/v1/auth/` |
+| Transactions and accounts | `apps.finance` | `/api/v1/finance/transactions/`, `/api/v1/finance/accounts/` |
+| Loans | `apps.loans` | `/api/v1/loans/` |
+| Financial groups | `apps.groups` | `/api/v1/groups/`, `/api/v1/groups/contributions/` |
+| Reports and cash flow | `apps.reports` | `/api/v1/reports/summary/` |
+| User preferences | `apps.preferences` | `/api/v1/preferences/theme/` |
+
+Financial APIs require a Django session and scope data to the authenticated user or their group memberships. Session mutations use CSRF protection. Personal transactions, loan records, groups, group contributions, account balances, audit events, and preferences are persisted in PostgreSQL. The frontend feature modules own their API contracts, while shared UI components provide consistent metadata-driven tables, form fields, tooltips, and charts. Light theme is the default; signed-in theme preferences are synchronized with the API.
+
+The implemented product foundation includes account registration/login/logout, transaction and account creation/listing, loan record creation/listing, group creation/listing, cash-flow reporting, and theme preferences. Repayment allocations, invitation/approval workflows, expense splitting, e-signatures, evidence storage, notification providers, AI, and regulated lending marketplace operations are not yet implemented.
+
+An empty account starts with no records; the UI presents clear empty states and lets the user create supported records. No shared or public financial sample endpoint is used.

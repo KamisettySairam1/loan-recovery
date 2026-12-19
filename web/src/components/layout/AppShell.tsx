@@ -2,17 +2,13 @@ import type { ReactNode } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
-type AppShellProps = {
-  children: ReactNode;
-};
-
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <Sidebar />
       <main className="main-content">
         <TopBar />
-        <div className="page-content" id="overview">
+        <div className="page-content">
           {children}
         </div>
       </main>

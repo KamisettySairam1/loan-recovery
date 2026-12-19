@@ -1,47 +1,49 @@
+import { NavLink } from "react-router-dom";
+import { useSession } from "../../app/SessionContext";
+
 const navigationItems = [
-  { label: "Overview", href: "#overview", icon: "⌂", active: true },
-  { label: "Transactions", href: "#transactions", icon: "₹" },
-  { label: "Loans", href: "#accounts", icon: "▤", count: "4" },
-  { label: "Groups", href: "#groups", icon: "♙" },
-  { label: "Reports", href: "#reports", icon: "▥" },
+  { label: "Overview", to: "/", icon: "⌂", end: true },
+  { label: "Transactions", to: "/transactions", icon: "₹" },
+  { label: "Loans", to: "/loans", icon: "▤" },
+  { label: "Groups", to: "/groups", icon: "♙" },
+  { label: "Reports", to: "/reports", icon: "▥" },
 ];
 
 export function Sidebar() {
+  const { user } = useSession();
   return (
     <aside className="sidebar">
-      <a className="brand" href="#overview" aria-label="DhanSetu home">
+      <NavLink className="brand" to="/" aria-label="DhanSetu home">
         <span className="brand-mark">D</span>
         <span>DhanSetu</span>
-      </a>
+      </NavLink>
 
       <div className="nav-caption">WORKSPACE</div>
       <nav className="main-nav" aria-label="Main navigation">
         {navigationItems.map((item) => (
-          <a
-            className={`nav-item${item.active ? " active" : ""}`}
-            href={item.href}
-            aria-current={item.active ? "page" : undefined}
+          <NavLink
+            className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
+            to={item.to}
+            end={item.end}
             key={item.label}
           >
             <span className="nav-icon" aria-hidden="true">{item.icon}</span>
             {item.label}
-            {item.count && <span className="nav-count">{item.count}</span>}
-          </a>
+          </NavLink>
         ))}
       </nav>
 
       <div className="sidebar-bottom">
-        <a className="nav-item" href="#settings">
+        <NavLink className={({ isActive }) => `nav-item${isActive ? " active" : ""}`} to="/settings">
           <span className="nav-icon" aria-hidden="true">⚙</span>
           Settings
-        </a>
+        </NavLink>
         <div className="profile">
-          <div className="avatar" aria-hidden="true">AM</div>
+          <div className="avatar" aria-hidden="true">DS</div>
           <div className="profile-copy">
-            <strong>Alex Morgan</strong>
-            <span>Administrator</span>
+            <strong>{user?.display_name ?? "Personal account"}</strong>
+            <span>Financial space</span>
           </div>
-          <span className="profile-menu" aria-hidden="true">···</span>
         </div>
       </div>
     </aside>

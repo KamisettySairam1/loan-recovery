@@ -2,6 +2,40 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
+
+
+class FinanceAccount(models.Model):
+    class AccountType(models.TextChoices):
+        CASH = "cash", "Cash"
+        BANK = "bank", "Bank"
+        SAVINGS = "savings", "Savings"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="finance_accounts",
+    )
+    name = models.CharField(max_length=80)
+    account_type = models.CharField(
+        max_length=16,
+        choices=AccountType.choices,
+        default=AccountType.OTHER,
+    )
+    balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    currency = models.CharField(max_length=3, default="INR")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(balance__gte=0),
+                name="finance_account_balance_nonnegative",
+            ),
+        ]
 
 
 class FinanceTransaction(models.Model):

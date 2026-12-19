@@ -1,11 +1,51 @@
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
 import { DashboardPage } from "../pages/DashboardPage";
+import { GroupsPage } from "../pages/GroupsPage";
+import { LoansPage } from "../pages/LoansPage";
+import { NotFoundPage } from "../pages/NotFoundPage";
+import { ReportsPage } from "../pages/ReportsPage";
+import { SettingsPage } from "../pages/SettingsPage";
+import { TransactionsPage } from "../pages/TransactionsPage";
+import { AccessPage } from "../features/authentication/pages/AccessPage";
+import { SessionProvider, useSession } from "./SessionContext";
+import { ThemeProvider } from "./ThemeContext";
+
+function ProtectedApp() {
+  const { user, loading } = useSession();
+  const location = useLocation();
+
+  if (loading) {
+    return <main className="app-loading" role="status">Loading your financial space…</main>;
+  }
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+  return <AppShell><Outlet /></AppShell>;
+}
 
 function App() {
   return (
-    <AppShell>
-      <DashboardPage />
-    </AppShell>
+    <BrowserRouter>
+      <SessionProvider>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/login" element={<AccessPage mode="login" />} />
+            <Route path="/register" element={<AccessPage mode="register" />} />
+            <Route element={<ProtectedApp />}>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/loans" element={<LoansPage />} />
+              <Route path="/groups" element={<GroupsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/overview" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </ThemeProvider>
+      </SessionProvider>
+    </BrowserRouter>
   );
 }
 

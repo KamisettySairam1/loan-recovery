@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import FinanceTransaction, FinancialAuditEvent
+from apps.core.admin import ReadOnlyAuditAdmin
+from .models import FinanceAccount, FinanceTransaction, FinancialAuditEvent
+
+
+@admin.register(FinanceAccount)
+class FinanceAccountAdmin(admin.ModelAdmin):
+    list_display = ["name", "user", "account_type", "balance", "currency"]
+    list_filter = ["account_type", "currency"]
+    search_fields = ["name", "user__username"]
 
 
 @admin.register(FinanceTransaction)
@@ -11,6 +19,6 @@ class FinanceTransactionAdmin(admin.ModelAdmin):
 
 
 @admin.register(FinancialAuditEvent)
-class FinancialAuditEventAdmin(admin.ModelAdmin):
+class FinancialAuditEventAdmin(ReadOnlyAuditAdmin):
     list_display = ["id", "user", "transaction", "action", "created_at"]
     list_filter = ["action", "created_at"]

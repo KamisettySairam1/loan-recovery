@@ -51,6 +51,10 @@ INSTALLED_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.core.apps.CoreConfig",
     "apps.finance.apps.FinanceConfig",
+    "apps.loans.apps.LoansConfig",
+    "apps.groups.apps.GroupsConfig",
+    "apps.reports.apps.ReportsConfig",
+    "apps.preferences.apps.PreferencesConfig",
 ]
 
 MIDDLEWARE = [
