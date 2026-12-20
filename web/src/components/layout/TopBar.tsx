@@ -5,6 +5,7 @@ import { useTheme } from "../../app/ThemeContext";
 
 const pageTitles: Record<string, string> = {
   "/": "Overview",
+  "/finance": "My finance",
   "/transactions": "Transactions",
   "/loans": "Loans",
   "/groups": "Groups",

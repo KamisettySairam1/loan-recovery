@@ -1,11 +1,13 @@
-export type GroupMember = {
+import type { LifecycleRecord } from "../../shared/lifecycle";
+
+export type GroupMember = LifecycleRecord & {
   id: string;
   display_name: string;
   role: "owner" | "member";
   joined_at: string;
 };
 
-export type FinancialGroup = {
+export type FinancialGroup = LifecycleRecord & {
   id: string;
   name: string;
   purpose: string;
@@ -13,6 +15,7 @@ export type FinancialGroup = {
   members: GroupMember[];
   member_count: number;
   total_contributed: string;
+  can_manage: boolean;
   created_at: string;
 };
 

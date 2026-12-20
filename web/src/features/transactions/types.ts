@@ -1,3 +1,5 @@
+import type { LifecycleRecord } from "../../shared/lifecycle";
+
 export type TransactionKind =
   | "income"
   | "expense"
@@ -7,7 +9,7 @@ export type TransactionKind =
   | "repayment"
   | "savings";
 
-export type TransactionRecord = {
+export type TransactionRecord = LifecycleRecord & {
   id: string;
   kind: TransactionKind;
   amount: string;
@@ -26,7 +28,7 @@ export type TransactionInput = {
   transaction_date: string;
 };
 
-export type FinanceAccountRecord = {
+export type FinanceAccountRecord = LifecycleRecord & {
   id: string;
   name: string;
   account_type: "cash" | "bank" | "savings" | "other";

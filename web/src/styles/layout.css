@@ -99,6 +99,18 @@ body[data-theme="dark"] .money-loader-note-frame { stroke: #89a9d8; }
 body[data-theme="dark"] .money-loader-note-symbol { fill: #a9c2ee; }
 body[data-theme="dark"] .money-loader-coin-face { fill: #3568c8; }
 body[data-theme="dark"] .money-loader-coin-ring { stroke: #a9c2ee; }
+body[data-theme="dark"] .finance-page-note { color: #bdc9dc; background: #202f47; border-color: #354967; }
+body[data-theme="dark"] .finance-section-tabs { background: #151f2d; }
+body[data-theme="dark"] .finance-section-tab { color: #aab6c9; }
+body[data-theme="dark"] .finance-section-tab:hover { color: #a9c2ee; background: #202d41; }
+body[data-theme="dark"] .finance-section-tab.active { color: #a9c2ee; background: #263650; box-shadow: none; }
+body[data-theme="dark"] .finance-section-heading h2 { color: #e6ebf4; }
+body[data-theme="dark"] .goal-progress-cell { color: #aab6c9; }
+body[data-theme="dark"] .goal-progress-track { background: #2d3a4e; }
+body[data-theme="dark"] .budget-progress-cell { color: #aab6c9; }
+body[data-theme="dark"] .budget-progress-cell.over-budget { color: #ff9a94; }
+body[data-theme="dark"] .budget-progress-track { background: #2d3a4e; }
+body[data-theme="dark"] .budget-progress-cell.over-budget .budget-progress-track > span { background: #e56c6c; }
 body[data-theme="dark"] .brand,
 body[data-theme="dark"] .profile-copy strong,
 body[data-theme="dark"] h1,
@@ -175,6 +187,11 @@ body[data-theme="dark"] .transaction-form input,
 body[data-theme="dark"] .transaction-form select,
 body[data-theme="dark"] .form-field input,
 body[data-theme="dark"] .form-field select {
+  color: #e6ebf4;
+  background-color: #121b28;
+  border-color: #43516a;
+}
+body[data-theme="dark"] .lifecycle-filters select {
   color: #e6ebf4;
   background-color: #121b28;
   border-color: #43516a;

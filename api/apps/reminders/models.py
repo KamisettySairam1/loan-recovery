@@ -1,8 +1,10 @@
 from django.conf import settings
 from django.db import models
 
+from apps.core.models import VersionedRecord
 
-class Reminder(models.Model):
+
+class Reminder(VersionedRecord):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
         COMPLETED = "completed", "Completed"
@@ -24,6 +26,7 @@ class Reminder(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "reminder"
         ordering = ["status", "due_at"]
         indexes = [models.Index(fields=["user", "status", "due_at"])]
 

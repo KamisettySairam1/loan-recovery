@@ -4,6 +4,7 @@ import { useSession } from "../../app/SessionContext";
 
 const navigationItems = [
   { label: "Overview", to: "/", icon: "⌂", end: true },
+  { label: "My finance", to: "/finance", icon: "◉" },
   { label: "Transactions", to: "/transactions", icon: "₹" },
   { label: "Loans", to: "/loans", icon: "▤" },
   { label: "Groups", to: "/groups", icon: "♙" },

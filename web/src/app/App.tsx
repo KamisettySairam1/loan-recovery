@@ -6,6 +6,7 @@ import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
 import { LoansPage } from "../pages/LoansPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { PersonalFinancePage } from "../pages/PersonalFinancePage";
 import { ReportsPage } from "../pages/ReportsPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
@@ -61,6 +62,7 @@ function App() {
             <Route element={<ProtectedApp />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/finance" element={<PersonalFinancePage />} />
               <Route path="/loans" element={<LoansPage />} />
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/reminders" element={<RemindersPage />} />

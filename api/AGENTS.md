@@ -25,6 +25,6 @@ Read the repository `AGENTS.md` and README as well as this file before changing 
 
 ## Validation
 
-- Run `python api\manage.py test` for backend changes.
+- Run `python api\manage.py test apps.accounts apps.core apps.finance apps.groups apps.loans apps.preferences apps.reminders apps.reports` for all backend tests.
 - Run `python api\manage.py check` and review generated migrations when changing Django configuration or models.
-- Commit migrations alongside the model changes that created them.
+- Keep Django migrations synchronized for tests and clean bootstraps. For the existing PostgreSQL database, also add guarded, rerunnable DDL to `api/sql/inspect_dhansetu.sql`; it is a schema-upgrade script and must not emit record-inspection results.

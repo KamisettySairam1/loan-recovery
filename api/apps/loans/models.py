@@ -4,8 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from apps.core.models import VersionedRecord
 
-class Loan(models.Model):
+
+class Loan(VersionedRecord):
     class Direction(models.TextChoices):
         LENT = "lent", "Money lent"
         BORROWED = "borrowed", "Money borrowed"
@@ -22,7 +24,7 @@ class Loan(models.Model):
         on_delete=models.PROTECT,
         related_name="loans",
     )
-    reference = models.CharField(max_length=32, unique=True, editable=False)
+    reference = models.CharField(max_length=32, editable=False)
     counterparty_name = models.CharField(max_length=120)
     direction = models.CharField(max_length=10, choices=Direction.choices)
     principal = models.DecimalField(max_digits=14, decimal_places=2)
@@ -37,6 +39,7 @@ class Loan(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "loan"
         ordering = ["due_date", "created_at"]
         constraints = [
             models.CheckConstraint(
@@ -73,4 +76,5 @@ class LoanAuditEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "loan_audit_event"
         ordering = ["created_at"]

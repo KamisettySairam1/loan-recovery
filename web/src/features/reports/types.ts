@@ -13,6 +13,8 @@ export type FinancialSummary = {
   income: string;
   expenses: string;
   balance: string;
+  assets: string;
+  liabilities: string;
   lent: string;
   borrowed: string;
   cash_flow: string;

@@ -54,3 +54,36 @@ class LoanApiTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["outstanding"], "1000.00")
         self.assertEqual(LoanAuditEvent.objects.filter(user=self.user).count(), 1)
+
+    def test_lifecycle_updates_and_delete_are_audited(self):
+        loan = Loan.objects.create(
+            user=self.user,
+            counterparty_name="Aarav Sharma",
+            direction=Loan.Direction.LENT,
+            principal=Decimal("1000.00"),
+            outstanding=Decimal("1000.00"),
+            due_date="2027-01-15",
+        )
+
+        disabled = self.client.patch(
+            reverse("loans:loan-detail", args=[loan.id]),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(disabled.status_code, 200)
+        self.assertFalse(disabled.json()["is_active"])
+        self.assertEqual(
+            self.client.get(reverse("loans:loan-list"), {"is_active": "false"}).json()["count"],
+            1,
+        )
+
+        deleted = self.client.delete(reverse("loans:loan-detail", args=[loan.id]))
+        self.assertEqual(deleted.status_code, 204)
+        loan.refresh_from_db()
+        self.assertTrue(loan.is_deleted)
+        self.assertFalse(loan.is_active)
+        self.assertFalse(loan.is_current)
+        self.assertEqual(
+            list(LoanAuditEvent.objects.filter(loan=loan).values_list("action", flat=True)),
+            ["disabled", "deleted"],
+        )

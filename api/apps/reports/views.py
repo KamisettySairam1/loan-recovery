@@ -8,7 +8,12 @@ from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.finance.models import FinanceAccount, FinanceTransaction
+from apps.finance.models import (
+    FinanceAccount,
+    FinanceTransaction,
+    FinancialAsset,
+    FinancialLiability,
+)
 from apps.loans.models import Loan
 
 from .serializers import FinancialSummarySerializer
@@ -40,6 +45,8 @@ class FinancialSummaryView(APIView):
         current_transactions = FinanceTransaction.objects.filter(
             user=request.user,
             is_deleted=False,
+            is_active=True,
+            is_current=True,
             transaction_date__gte=month_start,
             transaction_date__lte=today,
         )
@@ -60,6 +67,8 @@ class FinancialSummaryView(APIView):
             FinanceTransaction.objects.filter(
                 user=request.user,
                 is_deleted=False,
+                is_active=True,
+                is_current=True,
                 transaction_date__gte=six_month_window(today)[0],
                 transaction_date__lte=today,
             )
@@ -82,18 +91,37 @@ class FinancialSummaryView(APIView):
             }
             for month in six_month_window(today)
         ]
-        lent = Loan.objects.filter(
+        loans = Loan.objects.filter(
             user=request.user,
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        )
+        lent = loans.filter(
             direction=Loan.Direction.LENT,
         ).aggregate(total=Sum("outstanding"))["total"] or Decimal("0.00")
-        borrowed = Loan.objects.filter(
-            user=request.user,
+        borrowed = loans.filter(
             direction=Loan.Direction.BORROWED,
         ).aggregate(total=Sum("outstanding"))["total"] or Decimal("0.00")
-        balance = FinanceAccount.objects.filter(user=request.user).aggregate(
-            total=Sum("balance")
-        )["total"] or Decimal("0.00")
-        net_position = balance + lent - borrowed
+        balance = FinanceAccount.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        ).aggregate(total=Sum("balance"))["total"] or Decimal("0.00")
+        assets = FinancialAsset.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        ).aggregate(total=Sum("value"))["total"] or Decimal("0.00")
+        liabilities = FinancialLiability.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        ).aggregate(total=Sum("outstanding_amount"))["total"] or Decimal("0.00")
+        net_position = balance + assets + lent - borrowed - liabilities
         savings_rate = (
             ((income - expenses) / income * Decimal("100")).quantize(Decimal("0.01"))
             if income
@@ -103,6 +131,8 @@ class FinancialSummaryView(APIView):
             "income": income,
             "expenses": expenses,
             "balance": balance,
+            "assets": assets,
+            "liabilities": liabilities,
             "lent": lent,
             "borrowed": borrowed,
             "cash_flow": income - expenses,

@@ -4,8 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from apps.core.models import VersionedRecord
 
-class FinanceAccount(models.Model):
+
+class FinanceAccount(VersionedRecord):
     class AccountType(models.TextChoices):
         CASH = "cash", "Cash"
         BANK = "bank", "Bank"
@@ -27,8 +29,10 @@ class FinanceAccount(models.Model):
     balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="INR")
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "finance_account"
         ordering = ["name"]
         constraints = [
             models.CheckConstraint(
@@ -38,7 +42,7 @@ class FinanceAccount(models.Model):
         ]
 
 
-class FinanceTransaction(models.Model):
+class FinanceTransaction(VersionedRecord):
     class Kind(models.TextChoices):
         INCOME = "income", "Income"
         EXPENSE = "expense", "Expense"
@@ -61,10 +65,11 @@ class FinanceTransaction(models.Model):
     description = models.CharField(max_length=240)
     transaction_date = models.DateField()
     idempotency_key = models.CharField(max_length=64, blank=True)
-    is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "finance_transaction"
         ordering = ["-transaction_date", "-created_at"]
         constraints = [
             models.CheckConstraint(
@@ -73,8 +78,149 @@ class FinanceTransaction(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["user", "idempotency_key"],
-                condition=~models.Q(idempotency_key=""),
+                condition=~models.Q(idempotency_key="") & Q(is_current=True),
                 name="finance_unique_user_idempotency_key",
+            ),
+        ]
+
+
+class FinancialAsset(VersionedRecord):
+    class AssetType(models.TextChoices):
+        CASH = "cash", "Cash"
+        BANK = "bank", "Bank"
+        FIXED_DEPOSIT = "fixed_deposit", "Fixed deposit"
+        STOCKS = "stocks", "Stocks"
+        MUTUAL_FUNDS = "mutual_funds", "Mutual funds"
+        GOLD = "gold", "Gold"
+        PROPERTY = "property", "Property"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="financial_assets",
+    )
+    name = models.CharField(max_length=100)
+    asset_type = models.CharField(max_length=20, choices=AssetType.choices)
+    value = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="INR")
+    as_of_date = models.DateField()
+    description = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "finance_asset"
+        ordering = ["name", "-as_of_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(value__gt=0),
+                name="financial_asset_value_positive",
+            ),
+        ]
+
+
+class FinancialLiability(VersionedRecord):
+    class LiabilityType(models.TextChoices):
+        HOME_LOAN = "home_loan", "Home loan"
+        PERSONAL_LOAN = "personal_loan", "Personal loan"
+        CREDIT_CARD = "credit_card", "Credit card"
+        BORROWED = "borrowed", "Borrowed money"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="financial_liabilities",
+    )
+    name = models.CharField(max_length=100)
+    liability_type = models.CharField(max_length=20, choices=LiabilityType.choices)
+    outstanding_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="INR")
+    due_date = models.DateField(blank=True, null=True)
+    description = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "finance_liability"
+        ordering = ["due_date", "name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(outstanding_amount__gt=0),
+                name="financial_liability_amount_positive",
+            ),
+        ]
+
+
+class MonthlyBudget(VersionedRecord):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="monthly_budgets",
+    )
+    month = models.DateField()
+    category = models.CharField(max_length=32)
+    limit_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "finance_monthly_budget"
+        ordering = ["-month", "category", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "month", "category"],
+                condition=Q(is_deleted=False, is_current=True),
+                name="finance_unique_active_budget",
+            ),
+            models.CheckConstraint(
+                condition=Q(limit_amount__gt=0),
+                name="monthly_budget_limit_positive",
+            ),
+        ]
+
+
+class FinancialGoal(VersionedRecord):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        COMPLETED = "completed", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="financial_goals",
+    )
+    name = models.CharField(max_length=100)
+    target_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    current_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    currency = models.CharField(max_length=3, default="INR")
+    target_date = models.DateField(blank=True, null=True)
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    description = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "finance_goal"
+        ordering = ["target_date", "name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(target_amount__gt=0),
+                name="financial_goal_target_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(current_amount__gte=0),
+                name="financial_goal_current_nonnegative",
             ),
         ]
 
@@ -88,13 +234,31 @@ class FinancialAuditEvent(models.Model):
     )
     transaction = models.ForeignKey(
         FinanceTransaction,
+        blank=True,
+        null=True,
         on_delete=models.PROTECT,
         related_name="audit_events",
     )
+    entity_type = models.CharField(max_length=32, blank=True)
+    entity_id = models.UUIDField(blank=True, null=True)
     action = models.CharField(max_length=32)
     previous_state = models.JSONField(blank=True, null=True)
     new_state = models.JSONField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "finance_audit_event"
         ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(transaction__isnull=False)
+                    | (
+                        Q(transaction__isnull=True)
+                        & Q(entity_type__gt="")
+                        & Q(entity_id__isnull=False)
+                    )
+                ),
+                name="finance_audit_target_required",
+            ),
+        ]

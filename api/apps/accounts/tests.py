@@ -5,6 +5,19 @@ from rest_framework.test import APITestCase
 
 
 class SessionAuthenticationTests(APITestCase):
+    def test_deleted_or_historical_users_are_deactivated(self):
+        user = get_user_model().objects.create_user(
+            username="lifecycle-member",
+            password="Secure-test-password-412!",
+        )
+
+        user.is_deleted = True
+        user.save(update_fields=["is_deleted"])
+
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.is_deleted)
+
     def test_registration_creates_a_session(self):
         response = self.client.post(
             reverse("accounts:register"),

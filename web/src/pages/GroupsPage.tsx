@@ -2,11 +2,26 @@ import { useEffect, useState, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
 import { FormField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
+import {
+  LifecycleFilterControls,
+  LifecycleRowActions,
+} from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useSession } from "../app/SessionContext";
-import { createGroup, listGroups } from "../features/groups/api";
+import {
+  createGroup,
+  deleteGroup,
+  listGroups,
+  updateGroup,
+} from "../features/groups/api";
 import { groupColumns, groupPage } from "../features/groups/metadata";
 import type { FinancialGroup, GroupInput } from "../features/groups/types";
+import {
+  filterLifecycleRecords,
+  replaceVersion,
+  type LifecycleFilters,
+  type LifecyclePatch,
+} from "../shared/lifecycle";
 
 const initialForm: GroupInput = {
   name: "",
@@ -31,6 +46,12 @@ export function GroupsPage() {
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState<GroupInput>(initialForm);
+  const [filters, setFilters] = useState<LifecycleFilters>({
+    active: "active",
+    current: "current",
+  });
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -70,6 +91,35 @@ export function GroupsPage() {
       setSubmitting(false);
     }
   }
+
+  async function toggleLifecycle(group: FinancialGroup, patch: LifecyclePatch) {
+    setUpdatingId(group.id);
+    setError(null);
+    try {
+      const updated = await updateGroup(group.id, patch, csrfToken);
+      setGroups((current) => replaceVersion(current, group, updated));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Group status could not be updated.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function removeGroup(group: FinancialGroup) {
+    if (!window.confirm(`Remove the "${group.name}" group?`)) return;
+    setDeletingId(group.id);
+    setError(null);
+    try {
+      await deleteGroup(group.id, csrfToken);
+      setGroups((current) => current.filter((item) => item.id !== group.id));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Group could not be removed.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const visibleGroups = filterLifecycleRecords(groups, filters);
 
   return (
     <>
@@ -125,16 +175,39 @@ export function GroupsPage() {
 
       <section className="panel data-panel">
         <div className="panel-heading data-panel-heading">
-          <div><h2>Financial groups</h2><p>{groups.length} groups</p></div>
+          <div><h2>Financial groups</h2><p>{visibleGroups.length} of {groups.length} groups</p></div>
         </div>
+        <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
         {!loading && !error && (
           <DataTable
             columns={groupColumns}
-            rows={groups}
+            rows={visibleGroups}
             getRowKey={(group) => group.id}
             emptyTitle={groupPage.emptyTitle}
             emptyDescription={groupPage.emptyDescription}
+            actions={{
+              label: "Actions",
+              render: (group) => group.can_manage ? (
+                <div className="row-actions">
+                  <LifecycleRowActions
+                    record={group}
+                    disabled={updatingId !== null || deletingId !== null}
+                    onToggle={(patch) => void toggleLifecycle(group, patch)}
+                  />
+                  {group.is_latest_version &&
+                    (group.is_current || !group.is_active) && <button
+                    className="row-action-button delete"
+                    type="button"
+                    onClick={() => void removeGroup(group)}
+                    disabled={updatingId !== null || deletingId !== null}
+                    aria-label={`Remove group ${group.name}`}
+                  >
+                    {deletingId === group.id ? "Removing…" : "Remove"}
+                  </button>}
+                </div>
+              ) : null,
+            }}
           />
         )}
       </section>

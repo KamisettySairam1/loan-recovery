@@ -1,6 +1,8 @@
+import type { LifecycleRecord } from "../../shared/lifecycle";
+
 export type ReminderStatus = "open" | "completed";
 
-export type ReminderRecord = {
+export type ReminderRecord = LifecycleRecord & {
   id: number;
   title: string;
   notes: string;

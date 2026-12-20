@@ -1,4 +1,5 @@
 import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import type { LifecyclePatch } from "../../shared/lifecycle";
 import type { ReminderInput, ReminderRecord, ReminderStatus } from "./types";
 
 export async function listReminders(signal?: AbortSignal): Promise<ReminderRecord[]> {
@@ -28,6 +29,18 @@ export function setReminderStatus(
   return apiRequest<ReminderRecord>(`/reminders/${id}/`, {
     method: "PATCH",
     body: { status },
+    csrfToken,
+  });
+}
+
+export function updateReminder(
+  id: number,
+  input: Partial<ReminderInput & LifecyclePatch>,
+  csrfToken: string,
+): Promise<ReminderRecord> {
+  return apiRequest<ReminderRecord>(`/reminders/${id}/`, {
+    method: "PATCH",
+    body: input,
     csrfToken,
   });
 }

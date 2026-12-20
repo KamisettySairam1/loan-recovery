@@ -26,7 +26,7 @@ const page = {
     {
       key: "net_position",
       label: "Tracked net position",
-      description: "Account balances + money owed to you − money you owe.",
+      description: "Accounts + recorded assets + lent − borrowed − recorded liabilities.",
       tone: "blue",
       icon: "Σ",
     },
@@ -36,6 +36,20 @@ const page = {
       description: "Total across your tracked cash, bank, and savings accounts.",
       tone: "blue",
       icon: "₹",
+    },
+    {
+      key: "assets",
+      label: "Recorded assets",
+      description: "Additional assets recorded outside account balances.",
+      tone: "blue",
+      icon: "◇",
+    },
+    {
+      key: "liabilities",
+      label: "Recorded liabilities",
+      description: "Outstanding obligations recorded outside personal loans.",
+      tone: "blue",
+      icon: "−",
     },
     {
       key: "income",

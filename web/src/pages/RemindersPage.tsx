@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FormField } from "../components/ui/FormField";
+import {
+  LifecycleFilterControls,
+  LifecycleRowActions,
+} from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useSession } from "../app/SessionContext";
 import {
@@ -7,9 +11,16 @@ import {
   deleteReminder,
   listReminders,
   setReminderStatus,
+  updateReminder,
 } from "../features/reminders/api";
 import { reminderPage } from "../features/reminders/metadata";
 import type { ReminderInput, ReminderRecord } from "../features/reminders/types";
+import {
+  filterLifecycleRecords,
+  replaceVersion,
+  type LifecycleFilters,
+  type LifecyclePatch,
+} from "../shared/lifecycle";
 
 function getDefaultDueAt(): string {
   const date = new Date(Date.now() + 60 * 60 * 1000);
@@ -36,6 +47,11 @@ export function RemindersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [filters, setFilters] = useState<LifecycleFilters>({
+    active: "active",
+    current: "current",
+  });
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -84,7 +100,7 @@ export function RemindersPage() {
     setError(null);
     try {
       const updated = await setReminderStatus(reminder.id, "completed", csrfToken);
-      setReminders((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setReminders((current) => replaceVersion(current, reminder, updated));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Reminder could not be updated.");
     }
@@ -100,10 +116,30 @@ export function RemindersPage() {
     }
   }
 
-  const dueCount = reminders.filter(
+  async function toggleLifecycle(
+    reminder: ReminderRecord,
+    patch: LifecyclePatch,
+  ) {
+    setUpdatingId(reminder.id);
+    setError(null);
+    try {
+      const updated = await updateReminder(reminder.id, patch, csrfToken);
+      setReminders((current) => replaceVersion(current, reminder, updated));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Reminder status could not be updated.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  const currentReminders = reminders.filter(
+    (reminder) => reminder.is_active && reminder.is_current,
+  );
+  const visibleReminders = filterLifecycleRecords(reminders, filters);
+  const dueCount = currentReminders.filter(
     (reminder) => reminder.status === "open" && Date.parse(reminder.due_at) <= now,
   ).length;
-  const upcomingCount = reminders.filter(
+  const upcomingCount = currentReminders.filter(
     (reminder) => reminder.status === "open" && Date.parse(reminder.due_at) > now,
   ).length;
 
@@ -164,19 +200,20 @@ export function RemindersPage() {
         <div className="panel-heading data-panel-heading">
           <div>
             <h2>{reminderPage.listTitle}</h2>
-            <p>{dueCount} due · {upcomingCount} upcoming · {reminders.length - dueCount - upcomingCount} completed</p>
+            <p>{dueCount} due · {upcomingCount} upcoming · {currentReminders.length - dueCount - upcomingCount} completed</p>
           </div>
         </div>
+        <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
-        {!loading && !error && reminders.length === 0 && (
+        {!loading && !error && visibleReminders.length === 0 && (
           <div className="table-empty-state">
             <strong>{reminderPage.emptyTitle}</strong>
             <p>{reminderPage.emptyDescription}</p>
           </div>
         )}
-        {!loading && !error && reminders.length > 0 && (
+        {!loading && !error && visibleReminders.length > 0 && (
           <ul className="reminder-list">
-            {reminders.map((reminder) => {
+            {visibleReminders.map((reminder) => {
               const isCompleted = reminder.status === "completed";
               const isDue = !isCompleted && Date.parse(reminder.due_at) <= now;
               return (
@@ -190,23 +227,31 @@ export function RemindersPage() {
                     <time dateTime={reminder.due_at}>{formatDueAt(reminder.due_at)}</time>
                   </div>
                   <div className="reminder-actions">
-                    {!isCompleted && (
+                    <LifecycleRowActions
+                      record={reminder}
+                      disabled={updatingId !== null}
+                      onToggle={(patch) => void toggleLifecycle(reminder, patch)}
+                    />
+                    {!isCompleted && reminder.is_active && reminder.is_current && (
                       <button
                         className="secondary-button"
                         type="button"
                         onClick={() => void completeReminder(reminder)}
+                        disabled={updatingId !== null}
                       >
                         Mark complete
                       </button>
                     )}
-                    <button
+                    {reminder.is_latest_version &&
+                      (reminder.is_current || !reminder.is_active) && <button
                       className="text-button"
                       type="button"
                       onClick={() => void removeReminder(reminder)}
+                      disabled={updatingId !== null}
                       aria-label={`Delete reminder: ${reminder.title}`}
                     >
                       Delete
-                    </button>
+                    </button>}
                   </div>
                 </li>
               );

@@ -8,6 +8,9 @@ class LoanSerializer(serializers.ModelSerializer):
         model = Loan
         fields = [
             "id",
+            "record_id",
+            "version_number",
+            "is_latest_version",
             "reference",
             "counterparty_name",
             "direction",
@@ -16,9 +19,15 @@ class LoanSerializer(serializers.ModelSerializer):
             "currency",
             "due_date",
             "status",
+            "is_active",
+            "is_current",
+            "is_deleted",
             "created_at",
         ]
-        read_only_fields = ["id", "reference", "outstanding", "currency", "created_at"]
+        read_only_fields = [
+            "id", "record_id", "version_number", "reference", "outstanding",
+            "currency", "is_current", "is_deleted", "created_at",
+        ]
 
     def validate_principal(self, value):
         if value <= 0:

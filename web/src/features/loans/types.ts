@@ -1,7 +1,9 @@
+import type { LifecycleRecord } from "../../shared/lifecycle";
+
 export type LoanDirection = "lent" | "borrowed";
 export type LoanStatus = "active" | "pending" | "settled" | "disputed";
 
-export type LoanRecord = {
+export type LoanRecord = LifecycleRecord & {
   id: string;
   reference: string;
   counterparty_name: string;

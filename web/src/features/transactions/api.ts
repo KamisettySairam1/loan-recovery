@@ -1,4 +1,5 @@
 import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import type { LifecyclePatch } from "../../shared/lifecycle";
 import type {
   FinanceAccountInput,
   FinanceAccountRecord,
@@ -29,10 +30,22 @@ export function createTransaction(
 
 export function updateTransaction(
   id: string,
-  input: TransactionInput,
+  input: Partial<TransactionInput & LifecyclePatch>,
   csrfToken: string,
 ): Promise<TransactionRecord> {
   return apiRequest<TransactionRecord>(`/finance/transactions/${id}/`, {
+    method: "PATCH",
+    body: input,
+    csrfToken,
+  });
+}
+
+export function updateAccount(
+  id: string,
+  input: Partial<FinanceAccountInput & LifecyclePatch>,
+  csrfToken: string,
+): Promise<FinanceAccountRecord> {
+  return apiRequest<FinanceAccountRecord>(`/finance/accounts/${id}/`, {
     method: "PATCH",
     body: input,
     csrfToken,

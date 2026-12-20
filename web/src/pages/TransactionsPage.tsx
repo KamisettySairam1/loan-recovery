@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
 import { FormField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
+import {
+  LifecycleFilterControls,
+  LifecycleRowActions,
+} from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useSession } from "../app/SessionContext";
 import {
@@ -17,6 +21,12 @@ import {
   transactionPage,
 } from "../features/transactions/metadata";
 import type { TransactionInput, TransactionKind, TransactionRecord } from "../features/transactions/types";
+import {
+  filterLifecycleRecords,
+  replaceVersion,
+  type LifecycleFilters,
+  type LifecyclePatch,
+} from "../shared/lifecycle";
 
 const initialForm: TransactionInput = {
   kind: "expense",
@@ -61,6 +71,11 @@ export function TransactionsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<TransactionRecord | null>(null);
   const [form, setForm] = useState<TransactionInput>(initialForm);
+  const [filters, setFilters] = useState<LifecycleFilters>({
+    active: "active",
+    current: "current",
+  });
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -135,9 +150,7 @@ export function TransactionsPage() {
       setTransactions((current) =>
         sortTransactions(
           editingTransaction
-            ? current.map((transaction) =>
-                transaction.id === saved.id ? saved : transaction,
-              )
+            ? replaceVersion(current, editingTransaction, saved)
             : [...current, saved],
         ),
       );
@@ -170,6 +183,29 @@ export function TransactionsPage() {
       setDeletingId(null);
     }
   }
+
+  async function toggleLifecycle(
+    transaction: TransactionRecord,
+    patch: LifecyclePatch,
+  ) {
+    setUpdatingId(transaction.id);
+    setActionError(null);
+    setSuccessMessage(null);
+    try {
+      const saved = await updateTransaction(transaction.id, patch, csrfToken);
+      setTransactions((current) => replaceVersion(current, transaction, saved));
+    } catch (requestError) {
+      setActionError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The transaction status could not be updated.",
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  const visibleTransactions = filterLifecycleRecords(transactions, filters);
 
   return (
     <>
@@ -252,13 +288,14 @@ export function TransactionsPage() {
 
       <section className="panel data-panel">
         <div className="panel-heading data-panel-heading">
-          <div><h2>All transactions</h2><p>{transactions.length} recorded</p></div>
+          <div><h2>All transactions</h2><p>{visibleTransactions.length} of {transactions.length} recorded</p></div>
         </div>
+        <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
         {!loading && !loadError && (
           <DataTable
             columns={transactionColumns}
-            rows={transactions}
+            rows={visibleTransactions}
             getRowKey={(transaction) => transaction.id}
             emptyTitle={transactionPage.emptyTitle}
             emptyDescription={transactionPage.emptyDescription}
@@ -266,24 +303,34 @@ export function TransactionsPage() {
               label: transactionPage.actionsColumnLabel,
               render: (transaction) => (
                 <div className="row-actions">
-                  <button
-                    className="row-action-button"
-                    type="button"
-                    aria-label={`${transactionPage.editActionLabel} ${transaction.description}`}
-                    onClick={() => beginEdit(transaction)}
-                    disabled={deletingId !== null}
-                  >
-                    {transactionPage.editActionLabel}
-                  </button>
-                  <button
-                    className="row-action-button delete"
-                    type="button"
-                    aria-label={`${transactionPage.deleteActionLabel} ${transaction.description}`}
-                    onClick={() => void remove(transaction)}
-                    disabled={deletingId !== null}
-                  >
-                    {deletingId === transaction.id ? "Deleting…" : transactionPage.deleteActionLabel}
-                  </button>
+                  <LifecycleRowActions
+                    record={transaction}
+                    disabled={updatingId !== null || deletingId !== null}
+                    onToggle={(patch) => void toggleLifecycle(transaction, patch)}
+                  />
+                  {transaction.is_active && transaction.is_current && (
+                    <button
+                      className="row-action-button"
+                      type="button"
+                      aria-label={`${transactionPage.editActionLabel} ${transaction.description}`}
+                      onClick={() => beginEdit(transaction)}
+                      disabled={deletingId !== null || updatingId !== null}
+                    >
+                      {transactionPage.editActionLabel}
+                    </button>
+                  )}
+                  {transaction.is_latest_version &&
+                    (transaction.is_current || !transaction.is_active) && (
+                    <button
+                      className="row-action-button delete"
+                      type="button"
+                      aria-label={`${transactionPage.deleteActionLabel} ${transaction.description}`}
+                      onClick={() => void remove(transaction)}
+                      disabled={deletingId !== null || updatingId !== null}
+                    >
+                      {deletingId === transaction.id ? "Deleting…" : transactionPage.deleteActionLabel}
+                    </button>
+                  )}
                 </div>
               ),
             }}

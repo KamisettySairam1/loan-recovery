@@ -13,4 +13,10 @@ class UserPreference(models.Model):
         related_name="preferences",
     )
     theme = models.CharField(max_length=8, choices=Theme.choices, default=Theme.LIGHT)
+    is_active = models.BooleanField(default=True)
+    is_current = models.BooleanField(default=True)
+    is_deleted = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "user_preference"

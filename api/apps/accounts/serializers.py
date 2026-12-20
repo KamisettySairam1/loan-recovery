@@ -28,7 +28,17 @@ class RegistrationSerializer(serializers.Serializer):
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = get_user_model()
-        fields = ["username", "email", "first_name", "last_name", "mobile_number"]
+        fields = [
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "mobile_number",
+            "is_active",
+            "is_current",
+            "is_deleted",
+        ]
+        read_only_fields = ["is_active", "is_current", "is_deleted"]
 
     def validate_username(self, username):
         user_model = get_user_model()

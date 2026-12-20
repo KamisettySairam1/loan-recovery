@@ -2,11 +2,21 @@ import { useEffect, useState, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
 import { FormField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
+import {
+  LifecycleFilterControls,
+  LifecycleRowActions,
+} from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useSession } from "../app/SessionContext";
-import { createLoan, listLoans } from "../features/loans/api";
+import { createLoan, deleteLoan, listLoans, updateLoan } from "../features/loans/api";
 import { loanColumns, loanDirectionOptions, loanPage } from "../features/loans/metadata";
 import type { LoanDirection, LoanInput, LoanRecord } from "../features/loans/types";
+import {
+  filterLifecycleRecords,
+  replaceVersion,
+  type LifecycleFilters,
+  type LifecyclePatch,
+} from "../shared/lifecycle";
 
 const initialForm: LoanInput = {
   counterparty_name: "",
@@ -35,6 +45,12 @@ export function LoansPage() {
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState<LoanInput>(initialForm);
+  const [filters, setFilters] = useState<LifecycleFilters>({
+    active: "active",
+    current: "current",
+  });
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -71,6 +87,35 @@ export function LoansPage() {
       setSubmitting(false);
     }
   }
+
+  async function toggleLifecycle(loan: LoanRecord, patch: LifecyclePatch) {
+    setUpdatingId(loan.id);
+    setError(null);
+    try {
+      const updated = await updateLoan(loan.id, patch, csrfToken);
+      setLoans((current) => replaceVersion(current, loan, updated));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Loan status could not be updated.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function removeLoan(loan: LoanRecord) {
+    if (!window.confirm(`Remove the loan with ${loan.counterparty_name}?`)) return;
+    setDeletingId(loan.id);
+    setError(null);
+    try {
+      await deleteLoan(loan.id, csrfToken);
+      setLoans((current) => current.filter((item) => item.id !== loan.id));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Loan could not be removed.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const visibleLoans = filterLifecycleRecords(loans, filters);
 
   return (
     <>
@@ -140,16 +185,39 @@ export function LoansPage() {
 
       <section className="panel data-panel">
         <div className="panel-heading data-panel-heading">
-          <div><h2>Loan records</h2><p>{loans.length} recorded</p></div>
+          <div><h2>Loan records</h2><p>{visibleLoans.length} of {loans.length} recorded</p></div>
         </div>
+        <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
         {!loading && !error && (
           <DataTable
             columns={loanColumns}
-            rows={loans}
+            rows={visibleLoans}
             getRowKey={(loan) => loan.id}
             emptyTitle={loanPage.emptyTitle}
             emptyDescription={loanPage.emptyDescription}
+            actions={{
+              label: "Actions",
+              render: (loan) => (
+                <div className="row-actions">
+                  <LifecycleRowActions
+                    record={loan}
+                    disabled={updatingId !== null || deletingId !== null}
+                    onToggle={(patch) => void toggleLifecycle(loan, patch)}
+                  />
+                  {loan.is_latest_version &&
+                    (loan.is_current || !loan.is_active) && <button
+                    className="row-action-button delete"
+                    type="button"
+                    onClick={() => void removeLoan(loan)}
+                    disabled={updatingId !== null || deletingId !== null}
+                    aria-label={`Remove loan with ${loan.counterparty_name}`}
+                  >
+                    {deletingId === loan.id ? "Removing…" : "Remove"}
+                  </button>}
+                </div>
+              ),
+            }}
           />
         )}
       </section>

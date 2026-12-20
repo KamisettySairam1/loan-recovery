@@ -4,8 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from apps.core.models import VersionedRecord
 
-class FinancialGroup(models.Model):
+
+class FinancialGroup(VersionedRecord):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -18,10 +20,11 @@ class FinancialGroup(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "financial_group"
         ordering = ["name"]
 
 
-class GroupMember(models.Model):
+class GroupMember(VersionedRecord):
     class Role(models.TextChoices):
         OWNER = "owner", "Owner"
         MEMBER = "member", "Member"
@@ -42,16 +45,11 @@ class GroupMember(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["group", "user"],
-                name="group_member_user_unique",
-            ),
-        ]
+        db_table = "group_member"
         ordering = ["joined_at"]
 
 
-class GroupContribution(models.Model):
+class GroupContribution(VersionedRecord):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     group = models.ForeignKey(
         FinancialGroup,
@@ -69,6 +67,7 @@ class GroupContribution(models.Model):
     contributed_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "group_contribution"
         ordering = ["-contributed_at"]
         constraints = [
             models.CheckConstraint(
@@ -103,4 +102,5 @@ class GroupAuditEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "group_audit_event"
         ordering = ["created_at"]
