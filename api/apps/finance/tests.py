@@ -350,6 +350,8 @@ class FinanceTransactionTests(APITestCase):
             category="food",
             description="Deleted groceries",
             transaction_date="2026-12-14",
+            is_active=False,
+            is_current=False,
             is_deleted=True,
         )
         FinanceTransaction.objects.create(
@@ -360,6 +362,7 @@ class FinanceTransactionTests(APITestCase):
             description="Disabled groceries",
             transaction_date="2026-12-15",
             is_active=False,
+            is_current=False,
         )
         FinanceTransaction.objects.create(
             user=self.user,
@@ -397,3 +400,42 @@ class FinanceTransactionTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_disabled_budget_cannot_be_reenabled_if_duplicate_exists(self):
+        first = self.client.post(
+            reverse("finance:budget-list"),
+            {
+                "month": "2026-12-01",
+                "category": "food",
+                "limit_amount": "5000.00",
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, 201)
+        first_id = first.json()["id"]
+
+        disabled = self.client.patch(
+            reverse("finance:budget-detail", args=[first_id]),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(disabled.status_code, 200)
+        self.assertFalse(disabled.json()["is_active"])
+
+        replacement = self.client.post(
+            reverse("finance:budget-list"),
+            {
+                "month": "2026-12-01",
+                "category": "food",
+                "limit_amount": "7000.00",
+            },
+            format="json",
+        )
+        self.assertEqual(replacement.status_code, 201)
+
+        reenable = self.client.patch(
+            reverse("finance:budget-detail", args=[first_id]),
+            {"is_active": True},
+            format="json",
+        )
+        self.assertEqual(reenable.status_code, 400)

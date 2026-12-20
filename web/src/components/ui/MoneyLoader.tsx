@@ -1,6 +1,6 @@
 type MoneyLoaderProps = {
   label: string;
-  variant?: "screen" | "inline";
+  variant?: "screen" | "inline" | "area";
 };
 
 const loaderMetadata = {
@@ -57,6 +57,16 @@ export function MoneyLoader({ label, variant = "inline" }: MoneyLoaderProps) {
           </span>
         </div>
       </main>
+    );
+  }
+
+  if (variant === "area") {
+    return (
+      <div className="money-loader-area" role="status" aria-live="polite" aria-label={label}>
+        <MoneyIllustration />
+        <p className="money-loader-label">{label}</p>
+        <span className="money-loader-track" aria-hidden="true"><span /></span>
+      </div>
     );
   }
 

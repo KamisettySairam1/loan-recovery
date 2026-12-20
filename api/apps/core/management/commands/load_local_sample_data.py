@@ -77,10 +77,10 @@ class Command(BaseCommand):
     def _create_transactions(self, user):
         today = timezone.localdate()
         monthly_entries = (
-            (FinanceTransaction.Kind.INCOME, "Salary", "Monthly salary", "82500.00"),
-            (FinanceTransaction.Kind.EXPENSE, "Housing", "Rent", "25000.00"),
-            (FinanceTransaction.Kind.EXPENSE, "Food", "Groceries", "12800.00"),
-            (FinanceTransaction.Kind.EXPENSE, "Utilities", "Utilities", "4200.00"),
+            (FinanceTransaction.Kind.INCOME, "salary", "Monthly salary", "82500.00"),
+            (FinanceTransaction.Kind.EXPENSE, "housing", "Rent", "25000.00"),
+            (FinanceTransaction.Kind.EXPENSE, "food", "Groceries", "12800.00"),
+            (FinanceTransaction.Kind.EXPENSE, "other", "Utilities", "4200.00"),
         )
 
         for months_ago in range(5, -1, -1):

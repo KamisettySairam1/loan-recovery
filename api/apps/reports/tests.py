@@ -53,6 +53,7 @@ class FinancialSummaryTests(APITestCase):
             name="Disabled account",
             balance=Decimal("900.00"),
             is_active=False,
+            is_current=False,
         )
         FinancialAsset.objects.create(
             user=self.user,
@@ -81,6 +82,7 @@ class FinancialSummaryTests(APITestCase):
             liability_type="other",
             outstanding_amount=Decimal("900.00"),
             is_active=False,
+            is_current=False,
         )
         FinanceTransaction.objects.create(
             user=self.user,
@@ -105,6 +107,8 @@ class FinancialSummaryTests(APITestCase):
             category="business",
             description="Deleted income",
             transaction_date="2026-12-12",
+            is_active=False,
+            is_current=False,
             is_deleted=True,
         )
         FinanceTransaction.objects.create(
@@ -115,6 +119,7 @@ class FinancialSummaryTests(APITestCase):
             description="Disabled income",
             transaction_date="2026-12-13",
             is_active=False,
+            is_current=False,
         )
         Loan.objects.create(
             user=self.user,

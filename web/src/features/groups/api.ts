@@ -1,10 +1,9 @@
-import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import { apiRequest, fetchAllPages } from "../../shared/api";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type { FinancialGroup, GroupInput } from "./types";
 
 export async function listGroups(signal?: AbortSignal): Promise<FinancialGroup[]> {
-  const response = await apiRequest<PaginatedResponse<FinancialGroup>>("/groups/", { signal });
-  return response.results;
+  return fetchAllPages<FinancialGroup>("/groups/", signal);
 }
 
 export function createGroup(

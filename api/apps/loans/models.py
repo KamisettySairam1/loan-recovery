@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
-from apps.core.models import VersionedRecord
+from apps.core.models import VersionedRecord, versioned_record_constraints
 
 
 class Loan(VersionedRecord):
@@ -50,6 +50,12 @@ class Loan(VersionedRecord):
                 condition=Q(outstanding__gte=0) & Q(outstanding__lte=F("principal")),
                 name="loan_outstanding_within_principal",
             ),
+            models.UniqueConstraint(
+                fields=["reference"],
+                condition=Q(version_number=1),
+                name="loan_unique_reference_v1",
+            ),
+            *versioned_record_constraints("loan"),
         ]
 
     def save(self, *args, **kwargs):

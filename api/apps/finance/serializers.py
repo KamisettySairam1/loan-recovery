@@ -176,10 +176,14 @@ class MonthlyBudgetSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        will_be_active = attrs.get(
+            "is_active",
+            getattr(self.instance, "is_active", True) if self.instance else True,
+        )
         month = attrs.get("month", getattr(self.instance, "month", None))
         category = attrs.get("category", getattr(self.instance, "category", None))
         request = self.context.get("request")
-        if month and category and request:
+        if will_be_active and month and category and request:
             budgets = MonthlyBudget.objects.filter(
                 user=request.user,
                 month=month,

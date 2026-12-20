@@ -37,6 +37,16 @@ class User(AbstractUser):
                 condition=Q(pan_fingerprint__isnull=False),
                 name="accounts_unique_pan_fingerprint",
             ),
+            models.CheckConstraint(
+                condition=(
+                    (Q(annual_gross_income__isnull=True) | Q(annual_gross_income__gte=0))
+                    & (
+                        Q(monthly_take_home_income__isnull=True)
+                        | Q(monthly_take_home_income__gte=0)
+                    )
+                ),
+                name="accounts_user_income_nonnegative",
+            ),
         ]
 
     def save(self, *args, **kwargs):

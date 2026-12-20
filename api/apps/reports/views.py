@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
+from django.utils import timezone
 from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -40,7 +41,7 @@ class FinancialSummaryView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         month_start = date(today.year, today.month, 1)
         current_transactions = FinanceTransaction.objects.filter(
             user=request.user,

@@ -1,6 +1,27 @@
 import uuid
 
 from django.db import models
+from django.db.models import Q
+
+
+def versioned_record_constraints(table_name: str) -> list[models.BaseConstraint]:
+    return [
+        models.UniqueConstraint(
+            fields=["record_id", "version_number"],
+            name=f"{table_name}_unique_record_version",
+        ),
+        models.CheckConstraint(
+            condition=Q(version_number__gte=1),
+            name=f"{table_name}_version_number_gte_1",
+        ),
+        models.CheckConstraint(
+            condition=(
+                ~(Q(is_deleted=True) & (Q(is_active=True) | Q(is_current=True)))
+                & ~(Q(is_active=False) & Q(is_current=True))
+            ),
+            name=f"{table_name}_lifecycle_flags_valid",
+        ),
+    ]
 
 
 class VersionedRecord(models.Model):

@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from apps.core.models import VersionedRecord
+from apps.core.models import VersionedRecord, versioned_record_constraints
 
 
 class FinanceAccount(VersionedRecord):
@@ -39,6 +39,7 @@ class FinanceAccount(VersionedRecord):
                 condition=Q(balance__gte=0),
                 name="finance_account_balance_nonnegative",
             ),
+            *versioned_record_constraints("finance_account"),
         ]
 
 
@@ -71,6 +72,12 @@ class FinanceTransaction(VersionedRecord):
     class Meta:
         db_table = "finance_transaction"
         ordering = ["-transaction_date", "-created_at"]
+        indexes = [
+            models.Index(
+                fields=["user", "transaction_date"],
+                name="finance_tx_user_date_idx",
+            ),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0),
@@ -81,6 +88,7 @@ class FinanceTransaction(VersionedRecord):
                 condition=~models.Q(idempotency_key="") & Q(is_current=True),
                 name="finance_unique_user_idempotency_key",
             ),
+            *versioned_record_constraints("finance_transaction"),
         ]
 
 
@@ -118,6 +126,7 @@ class FinancialAsset(VersionedRecord):
                 condition=Q(value__gt=0),
                 name="financial_asset_value_positive",
             ),
+            *versioned_record_constraints("finance_asset"),
         ]
 
 
@@ -152,6 +161,7 @@ class FinancialLiability(VersionedRecord):
                 condition=Q(outstanding_amount__gt=0),
                 name="financial_liability_amount_positive",
             ),
+            *versioned_record_constraints("finance_liability"),
         ]
 
 
@@ -171,6 +181,12 @@ class MonthlyBudget(VersionedRecord):
     class Meta:
         db_table = "finance_monthly_budget"
         ordering = ["-month", "category", "id"]
+        indexes = [
+            models.Index(
+                fields=["user", "month"],
+                name="finance_budget_user_month_idx",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "month", "category"],
@@ -181,6 +197,11 @@ class MonthlyBudget(VersionedRecord):
                 condition=Q(limit_amount__gt=0),
                 name="monthly_budget_limit_positive",
             ),
+            models.CheckConstraint(
+                condition=Q(month__day=1),
+                name="monthly_budget_month_first_day",
+            ),
+            *versioned_record_constraints("finance_monthly_budget"),
         ]
 
 
@@ -222,6 +243,11 @@ class FinancialGoal(VersionedRecord):
                 condition=Q(current_amount__gte=0),
                 name="financial_goal_current_nonnegative",
             ),
+            models.CheckConstraint(
+                condition=Q(current_amount__lte=models.F("target_amount")),
+                name="financial_goal_current_lte_target",
+            ),
+            *versioned_record_constraints("finance_goal"),
         ]
 
 

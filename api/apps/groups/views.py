@@ -171,7 +171,7 @@ class GroupContributionViewSet(viewsets.ModelViewSet):
             group__is_active=True,
             group__is_current=True,
             group__is_deleted=False,
-        ).select_related("group", "member")
+        ).select_related("group", "member").distinct()
         return versioned_queryset(
             contributions,
             self.request.query_params,

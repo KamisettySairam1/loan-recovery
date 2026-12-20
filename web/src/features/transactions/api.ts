@@ -1,4 +1,4 @@
-import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import { apiRequest, fetchAllPages } from "../../shared/api";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type {
   FinanceAccountInput,
@@ -10,11 +10,7 @@ import type {
 export async function listTransactions(
   signal?: AbortSignal,
 ): Promise<TransactionRecord[]> {
-  const response = await apiRequest<PaginatedResponse<TransactionRecord>>(
-    "/finance/transactions/",
-    { signal },
-  );
-  return response.results;
+  return fetchAllPages<TransactionRecord>("/finance/transactions/", signal);
 }
 
 export function createTransaction(
@@ -65,11 +61,7 @@ export function deleteTransaction(
 export async function listAccounts(
   signal?: AbortSignal,
 ): Promise<FinanceAccountRecord[]> {
-  const response = await apiRequest<PaginatedResponse<FinanceAccountRecord>>(
-    "/finance/accounts/",
-    { signal },
-  );
-  return response.results;
+  return fetchAllPages<FinanceAccountRecord>("/finance/accounts/", signal);
 }
 
 export function createAccount(

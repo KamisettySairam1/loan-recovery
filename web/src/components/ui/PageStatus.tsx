@@ -12,7 +12,11 @@ type PageStatusProps = {
 
 export function PageStatus({ loading, error, onRetry }: PageStatusProps) {
   if (loading) {
-    return <MoneyLoader label={pageStatusMetadata.loadingLabel} />;
+    return (
+      <div className="page-status-loading" aria-busy="true">
+        <MoneyLoader label={pageStatusMetadata.loadingLabel} variant="area" />
+      </div>
+    );
   }
   if (error) {
     return (

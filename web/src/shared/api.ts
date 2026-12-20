@@ -142,3 +142,35 @@ export type PaginatedResponse<Result> = {
   previous: string | null;
   results: Result[];
 };
+
+function toRelativeApiPath(nextUrl: string, baseUrl: string): string {
+  const resolvedBase = new URL(baseUrl, window.location.origin);
+  const resolvedNext = new URL(nextUrl, resolvedBase);
+  const basePath = resolvedBase.pathname.replace(/\/+$/, "");
+  if (resolvedNext.pathname.startsWith(basePath)) {
+    return `${resolvedNext.pathname.slice(basePath.length)}${resolvedNext.search}`;
+  }
+  return `${resolvedNext.pathname}${resolvedNext.search}`;
+}
+
+export async function fetchAllPages<Result>(
+  path: string,
+  signal?: AbortSignal,
+): Promise<Result[]> {
+  const baseUrl = getApiBaseUrl();
+  const results: Result[] = [];
+  let nextPath: string | null = path;
+  const visited = new Set<string>();
+
+  while (nextPath && !visited.has(nextPath)) {
+    visited.add(nextPath);
+    const page: PaginatedResponse<Result> = await apiRequest<PaginatedResponse<Result>>(
+      nextPath,
+      { signal },
+    );
+    results.push(...page.results);
+    nextPath = page.next ? toRelativeApiPath(page.next, baseUrl) : null;
+  }
+
+  return results;
+}

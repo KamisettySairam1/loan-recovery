@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from apps.core.models import VersionedRecord
+from apps.core.models import VersionedRecord, versioned_record_constraints
 
 
 class FinancialGroup(VersionedRecord):
@@ -22,6 +22,7 @@ class FinancialGroup(VersionedRecord):
     class Meta:
         db_table = "financial_group"
         ordering = ["name"]
+        constraints = versioned_record_constraints("financial_group")
 
 
 class GroupMember(VersionedRecord):
@@ -47,6 +48,7 @@ class GroupMember(VersionedRecord):
     class Meta:
         db_table = "group_member"
         ordering = ["joined_at"]
+        constraints = versioned_record_constraints("group_member")
 
 
 class GroupContribution(VersionedRecord):
@@ -74,6 +76,7 @@ class GroupContribution(VersionedRecord):
                 condition=Q(amount__gt=0),
                 name="group_contribution_amount_positive",
             ),
+            *versioned_record_constraints("group_contribution"),
         ]
 
 

@@ -1,4 +1,4 @@
-import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import { apiRequest, fetchAllPages } from "../../shared/api";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type {
   FinancialAsset,
@@ -15,8 +15,7 @@ async function listRecords<RecordType>(
   path: string,
   signal?: AbortSignal,
 ): Promise<RecordType[]> {
-  const response = await apiRequest<PaginatedResponse<RecordType>>(path, { signal });
-  return response.results;
+  return fetchAllPages<RecordType>(path, signal);
 }
 
 function createRecord<RecordType, Input>(
@@ -87,12 +86,17 @@ export const updateLiability = (
   id: string,
   input: Partial<FinancialLiabilityInput & LifecyclePatch>,
   csrfToken: string,
-) => updateRecord<FinancialLiability, Omit<FinancialLiabilityInput, "due_date"> & {
-  due_date: string | null;
-}>(paths.liabilities, id, {
-  ...input,
-  due_date: input.due_date || null,
-}, csrfToken);
+) => {
+  const body: Partial<Omit<FinancialLiabilityInput, "due_date"> & {
+    due_date: string | null;
+  } & LifecyclePatch> = { ...input };
+  if ("due_date" in input) {
+    body.due_date = input.due_date || null;
+  }
+  return updateRecord<FinancialLiability, Omit<FinancialLiabilityInput, "due_date"> & {
+    due_date: string | null;
+  }>(paths.liabilities, id, body, csrfToken);
+};
 export const deleteLiability = (id: string, csrfToken: string) =>
   deleteRecord(paths.liabilities, id, csrfToken);
 
@@ -108,12 +112,20 @@ export const updateBudget = (
   id: string,
   input: Partial<MonthlyBudgetInput & LifecyclePatch>,
   csrfToken: string,
-) => updateRecord<MonthlyBudget, Omit<MonthlyBudgetInput, "month"> & { month: string }>(
-  paths.budgets,
-  id,
-  { ...input, month: `${input.month}-01` },
-  csrfToken,
-);
+) => {
+  const body: Partial<Omit<MonthlyBudgetInput, "month"> & {
+    month: string;
+  } & LifecyclePatch> = { ...input };
+  if (input.month !== undefined) {
+    body.month = input.month.length === 7 ? `${input.month}-01` : input.month;
+  }
+  return updateRecord<MonthlyBudget, Omit<MonthlyBudgetInput, "month"> & { month: string }>(
+    paths.budgets,
+    id,
+    body,
+    csrfToken,
+  );
+};
 export const deleteBudget = (id: string, csrfToken: string) =>
   deleteRecord(paths.budgets, id, csrfToken);
 
@@ -127,11 +139,16 @@ export const updateGoal = (
   id: string,
   input: Partial<FinancialGoalInput & LifecyclePatch>,
   csrfToken: string,
-) => updateRecord<FinancialGoal, Omit<FinancialGoalInput, "target_date"> & {
-  target_date: string | null;
-}>(paths.goals, id, {
-  ...input,
-  target_date: input.target_date || null,
-}, csrfToken);
+) => {
+  const body: Partial<Omit<FinancialGoalInput, "target_date"> & {
+    target_date: string | null;
+  } & LifecyclePatch> = { ...input };
+  if ("target_date" in input) {
+    body.target_date = input.target_date || null;
+  }
+  return updateRecord<FinancialGoal, Omit<FinancialGoalInput, "target_date"> & {
+    target_date: string | null;
+  }>(paths.goals, id, body, csrfToken);
+};
 export const deleteGoal = (id: string, csrfToken: string) =>
   deleteRecord(paths.goals, id, csrfToken);

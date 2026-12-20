@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
 from rest_framework import permissions, status, viewsets
 from rest_framework.response import Response
@@ -101,17 +101,10 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
             self.action,
         )
 
-    def perform_create(self, serializer):
-        serializer.save(
-            user=self.request.user,
-            is_active=True,
-            is_current=True,
-            is_deleted=False,
-        )
-
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        idempotency_key = request.data.get("idempotency_key", "")
+        raw_key = request.data.get("idempotency_key", "")
+        idempotency_key = raw_key.strip() if isinstance(raw_key, str) else ""
         if idempotency_key:
             existing = FinanceTransaction.objects.filter(
                 user=request.user,
@@ -132,12 +125,36 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        record = serializer.save(
-            user=request.user,
-            is_active=True,
-            is_current=True,
-            is_deleted=False,
-        )
+        try:
+            with transaction.atomic():
+                record = serializer.save(
+                    user=request.user,
+                    is_active=True,
+                    is_current=True,
+                    is_deleted=False,
+                )
+        except IntegrityError:
+            if idempotency_key:
+                existing = FinanceTransaction.objects.filter(
+                    user=request.user,
+                    idempotency_key=idempotency_key,
+                ).order_by("-version_number").first()
+                if existing:
+                    if existing.is_deleted or not (
+                        existing.is_active and existing.is_current
+                    ):
+                        return Response(
+                            {"detail": "This transaction key belongs to a non-active record."},
+                            status=status.HTTP_409_CONFLICT,
+                        )
+                    return Response(
+                        FinanceTransactionSerializer(existing).data,
+                        status=status.HTTP_200_OK,
+                    )
+            return Response(
+                {"detail": "This transaction conflicts with an existing record."},
+                status=status.HTTP_409_CONFLICT,
+            )
         FinancialAuditEvent.objects.create(
             user=request.user,
             transaction=record,

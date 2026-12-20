@@ -15,15 +15,20 @@ def lock_editable_version(instance):
     return record
 
 
-def disable_record(instance):
-    record = lock_editable_version(instance)
+def _disable_locked_record(record):
     if record.is_active or record.is_current:
         record.is_active = False
         record.is_current = False
-        record.save(update_fields=["is_active", "is_current", "updated_at"]
-        if hasattr(record, "updated_at")
-        else ["is_active", "is_current"])
+        update_fields = ["is_active", "is_current"]
+        if hasattr(record, "updated_at"):
+            update_fields.append("updated_at")
+        record.save(update_fields=update_fields)
     return record
+
+
+def disable_record(instance):
+    record = lock_editable_version(instance)
+    return _disable_locked_record(record)
 
 
 def update_version(serializer):
@@ -37,7 +42,10 @@ def update_version(serializer):
     if set(changes) <= {"is_active"}:
         active = changes.get("is_active")
         if active is False:
-            previous = disable_record(previous)
+            if not previous.is_active and not previous.is_current:
+                serializer.instance = previous
+                return previous, previous, "unchanged"
+            previous = _disable_locked_record(previous)
             serializer.instance = previous
             return previous, previous, "disabled"
         if active is True and previous.is_current:

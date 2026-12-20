@@ -1,13 +1,9 @@
-import { apiRequest, type PaginatedResponse } from "../../shared/api";
+import { apiRequest, fetchAllPages } from "../../shared/api";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type { ReminderInput, ReminderRecord, ReminderStatus } from "./types";
 
 export async function listReminders(signal?: AbortSignal): Promise<ReminderRecord[]> {
-  const response = await apiRequest<PaginatedResponse<ReminderRecord>>(
-    "/reminders/",
-    { signal },
-  );
-  return response.results;
+  return fetchAllPages<ReminderRecord>("/reminders/", signal);
 }
 
 export function createReminder(

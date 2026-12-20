@@ -87,3 +87,46 @@ class LoanApiTests(APITestCase):
             list(LoanAuditEvent.objects.filter(loan=loan).values_list("action", flat=True)),
             ["disabled", "deleted"],
         )
+
+    def test_update_versions_loan_with_same_reference_and_skips_duplicate_disable(self):
+        created = self.client.post(
+            reverse("loans:loan-list"),
+            {
+                "counterparty_name": "Aarav Sharma",
+                "direction": "lent",
+                "principal": "1000.00",
+                "due_date": "2027-01-15",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        original_id = created.json()["id"]
+        reference = created.json()["reference"]
+
+        updated = self.client.patch(
+            reverse("loans:loan-detail", args=[original_id]),
+            {"counterparty_name": "Aarav S."},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertNotEqual(updated.json()["id"], original_id)
+        self.assertEqual(updated.json()["reference"], reference)
+        self.assertEqual(updated.json()["version_number"], 2)
+
+        updated_id = updated.json()["id"]
+        first_disable = self.client.patch(
+            reverse("loans:loan-detail", args=[updated_id]),
+            {"is_active": False},
+            format="json",
+        )
+        second_disable = self.client.patch(
+            reverse("loans:loan-detail", args=[updated_id]),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(first_disable.status_code, 200)
+        self.assertEqual(second_disable.status_code, 200)
+        self.assertEqual(
+            LoanAuditEvent.objects.filter(loan_id=updated_id, action="disabled").count(),
+            1,
+        )
