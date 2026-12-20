@@ -33,7 +33,7 @@ Copy-Item .env.example .env
 docker compose up -d db
 ```
 
-The checked-in environment template contains development-only values. Do not use them in a deployed environment. Set a unique `DJANGO_SECRET_KEY`, strong database credentials, production hosts, and HTTPS settings in deployment configuration. Enable proxy SSL-header trust only when the trusted proxy removes client-supplied forwarding headers and sets its own. Enable HSTS only after the production domain and HTTPS setup are confirmed.
+The checked-in environment template contains development-only values. Do not use them in a deployed environment. Set a unique `DJANGO_SECRET_KEY`, a generated persistent `PAN_ENCRYPTION_KEY`, strong database credentials, production hosts, and HTTPS settings in deployment configuration. After installing the API requirements, generate a PAN key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Store it only in the API environment, back it up securely, and keep it stable: losing it makes stored PAN values unrecoverable. Enable proxy SSL-header trust only when the trusted proxy removes client-supplied forwarding headers and sets its own. Enable HSTS only after the production domain and HTTPS setup are confirmed.
 
 To use a managed PostgreSQL instance instead of local Docker, create an application role and database using its SQL console:
 
@@ -44,7 +44,7 @@ CREATE DATABASE dhansetu OWNER dhansetu_app ENCODING 'UTF8';
 
 Set `DATABASE_URL` in the API environment to `postgresql://dhansetu_app:URL_ENCODED_PASSWORD@HOST:5432/dhansetu?sslmode=require`. URL-encode any reserved characters in the password. For a brand-new database, run `python api\manage.py migrate` once to bootstrap Django and the application's initial tables.
 
-The local, git-ignored `.env` may define `DATABASE_URL` for development. For an existing DhanSetu PostgreSQL database, `api/sql/inspect_dhansetu.sql` is the manual schema-upgrade script: execute the entire file in pgAdmin or `psql` when applying the record-versioning schema. It renames lifecycle columns, adds version identifiers, and updates the uniqueness indexes needed for versioned transactions and budgets. It does not print application records or bootstrap an empty database. For clean local databases, use Django migrations. On an existing database already synchronized through the prior migrations, apply the SQL script and fake-apply only the new migrations (`finance 0007`, `groups 0004`, `loans 0004`, and `reminders 0003`) so Django's migration state matches the manually updated schema; do not run those migrations normally after applying the SQL.
+The local, git-ignored `.env` may define `DATABASE_URL` for development. For an existing DhanSetu PostgreSQL database, `api/sql/inspect_dhansetu.sql` is the manual schema-upgrade script: execute the entire file in pgAdmin or `psql` when applying the profile and record-versioning schema. It adds profile income/PAN storage, version identifiers, and the uniqueness indexes needed for PAN fingerprints, versioned transactions, and budgets. It does not print application records or bootstrap an empty database. For clean local databases, use Django migrations. On an existing database already synchronized through the prior migrations, apply the SQL script and fake-apply only the new migrations (`accounts 0004`, `finance 0007`, `groups 0004`, `loans 0004`, and `reminders 0003`) so Django's migration state matches the manually updated schema; do not run those migrations normally after applying the SQL.
 
 ### 2. Install and start the API
 
@@ -52,6 +52,7 @@ The local, git-ignored `.env` may define `DATABASE_URL` for development. For an 
 py -m venv api\.venv
 .\api\.venv\Scripts\Activate.ps1
 python -m pip install -r api\requirements.txt
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 python api\manage.py migrate
 python api\manage.py runserver
 ```
@@ -97,7 +98,7 @@ The web app defaults to `/api/v1` locally, which uses the Vite proxy.
 - Set **Root Directory** to `api`; Vercel detects Django from `manage.py` and uses the ASGI application.
 - Python 3.12 is selected by `api/.python-version`.
 - Configure a managed PostgreSQL provider and set `DATABASE_URL` to its pooled connection URL.
-- Set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, and `DJANGO_CORS_ALLOWED_ORIGINS` in Vercel. Use the exact API hostname for allowed hosts and the exact web origin for CORS/CSRF; do not use wildcard origins.
+- Set `DJANGO_SECRET_KEY`, `PAN_ENCRYPTION_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, and `DJANGO_CORS_ALLOWED_ORIGINS` in Vercel. Use the exact API hostname for allowed hosts and the exact web origin for CORS/CSRF; do not use wildcard origins.
 - For session-cookie authentication, use frontend and API custom domains under the same registrable domain (for example `app.example.com` and `api.example.com`). Keep `SameSite=Lax`, enable HTTPS, and allow credentials only for the exact frontend origin. Separate `*.vercel.app` preview domains are cross-site and are not a reliable basis for session cookies.
 - `api/vercel.json` configures the Django function. Database connections are not kept open across serverless invocations.
 
@@ -176,6 +177,8 @@ Financial APIs require a Django session and scope data to the authenticated user
 
 The overview report API provides monthly income and expense totals, tracked account balances and assets/liabilities, net position, outstanding loan balances, savings rate, monthly cash flow, and expense totals by category.
 
-The implemented product foundation includes account registration/login/logout, profile and password management, transaction creation/listing/editing/deletion, account creation/listing, asset and liability tracking, monthly category budgets with actual spending comparisons, savings goals, loan records, group creation/listing, due-date reminders, cash-flow reporting, and theme preferences. Existing mutable record lists include active/current filters; supported records can be disabled or archived, and deletion is a non-restorable soft delete. Repayment allocations, invitation/approval workflows, expense splitting, e-signatures, evidence storage, email/SMS notification providers, AI, and regulated lending marketplace operations are not yet implemented.
+For plain-language formulas, data filters, and page locations for the values shown in the UI, see [api/Calculation/calculation.md](api/Calculation/calculation.md).
+
+The implemented product foundation includes account registration/login/logout, profile and password management, encrypted profile PAN (required to save profile changes, but not during registration), annual gross income and monthly take-home estimates for overview comparisons, transaction creation/listing/editing/deletion, account creation/listing, asset and liability tracking, monthly category budgets with actual spending comparisons, savings goals, loan records, group creation/listing, due-date reminders, cash-flow reporting, and theme preferences. Record creation, updates, status changes, and deletion show transient, dismissible success or error alerts in the bottom-right corner. Delete actions use a custom confirmation dialog explaining that the action cannot be undone. PAN is never returned in full by the API; only a masked value is shown. The overview keeps transaction-recorded income separate from profile-reported take-home pay and estimates monthly remaining income as take-home pay minus expenses recorded for that month. Existing mutable record lists include active/current filters; supported records can be disabled or archived, and deletion is a non-restorable soft delete. Repayment allocations, invitation/approval workflows, expense splitting, e-signatures, evidence storage, email/SMS notification providers, AI, and regulated lending marketplace operations are not yet implemented.
 
 An empty account starts with no records; the UI presents clear empty states and lets the user create supported records. No shared or public financial sample endpoint is used.

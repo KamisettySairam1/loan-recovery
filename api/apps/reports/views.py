@@ -127,7 +127,15 @@ class FinancialSummaryView(APIView):
             if income
             else Decimal("0.00")
         )
+        monthly_take_home_income = request.user.monthly_take_home_income
         payload = {
+            "annual_gross_income": request.user.annual_gross_income,
+            "monthly_take_home_income": monthly_take_home_income,
+            "estimated_monthly_surplus": (
+                monthly_take_home_income - expenses
+                if monthly_take_home_income is not None
+                else None
+            ),
             "income": income,
             "expenses": expenses,
             "balance": balance,

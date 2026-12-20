@@ -13,15 +13,15 @@ export const transactionPage = {
   emptyDescription: "Your financial activity will appear here when you add a record.",
   formTitle: "Add a transaction",
   formDescription: "Record a financial activity in your account.",
-  successMessage: "Transaction saved.",
+  successMessage: "Transaction added successfully.",
   editFormTitle: "Edit transaction",
   editFormDescription: "Update the details for this financial activity.",
   saveChangesLabel: "Save changes",
   editActionLabel: "Edit",
   deleteActionLabel: "Delete",
   actionsColumnLabel: "Actions",
-  updatedMessage: "Transaction updated.",
-  deletedMessage: "Transaction deleted.",
+  updatedMessage: "Transaction updated successfully.",
+  deletedMessage: "Transaction deleted successfully.",
   deleteConfirmation: (description: string) =>
     `Delete "${description}"? This will remove it from your active records and cannot be undone.`,
 };

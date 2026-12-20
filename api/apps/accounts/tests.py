@@ -1,9 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.test import Client, TestCase
+from django.test import override_settings
 from rest_framework.test import APITestCase
+from cryptography.fernet import Fernet
 
 
+@override_settings(PAN_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"))
 class SessionAuthenticationTests(APITestCase):
     def test_deleted_or_historical_users_are_deactivated(self):
         user = get_user_model().objects.create_user(
@@ -70,12 +73,22 @@ class SessionAuthenticationTests(APITestCase):
                 "first_name": "Sample",
                 "last_name": "Member",
                 "mobile_number": "+15555550123",
+                "annual_gross_income": "1000000.00",
+                "monthly_take_home_income": "80000.00",
+                "pan_number": "ABCDE1234F",
             },
             format="json",
         )
         self.assertEqual(updated_profile.status_code, 200)
         user.refresh_from_db()
         self.assertEqual(user.mobile_number, "+15555550123")
+        self.assertEqual(user.annual_gross_income, 1000000)
+        self.assertEqual(user.monthly_take_home_income, 80000)
+        self.assertNotIn("ABCDE1234F", user.pan_encrypted)
+        self.assertEqual(updated_profile.json()["pan_masked"], "******234F")
+        self.assertTrue(updated_profile.json()["has_pan"])
+        self.assertNotIn("pan_number", updated_profile.json())
+        self.assertNotIn("pan_encrypted", updated_profile.json())
 
         changed_password = self.client.post(
             reverse("accounts:password-change"),
@@ -91,6 +104,66 @@ class SessionAuthenticationTests(APITestCase):
         self.assertTrue(
             self.client.get(reverse("accounts:session")).json()["authenticated"]
         )
+
+    def test_profile_requires_valid_unique_pan_without_returning_it(self):
+        first_user = get_user_model().objects.create_user(
+            username="pan-first",
+            password="Secure-test-password-412!",
+        )
+        second_user = get_user_model().objects.create_user(
+            username="pan-second",
+            password="Secure-test-password-412!",
+        )
+        self.client.force_login(first_user)
+        missing = self.client.patch(
+            reverse("accounts:profile"),
+            {"first_name": "Needs PAN"},
+            format="json",
+        )
+        self.assertEqual(missing.status_code, 400)
+
+        invalid = self.client.patch(
+            reverse("accounts:profile"),
+            {"pan_number": "not-a-pan"},
+            format="json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+        saved = self.client.patch(
+            reverse("accounts:profile"),
+            {"pan_number": "ABCDE1234F"},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["pan_masked"], "******234F")
+        self.assertNotIn("ABCDE1234F", str(saved.json()))
+
+        self.client.force_login(second_user)
+        duplicate = self.client.patch(
+            reverse("accounts:profile"),
+            {"pan_number": "ABCDE1234F"},
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(second_user.pan_encrypted, "")
+
+    @override_settings(PAN_ENCRYPTION_KEY="")
+    def test_profile_rejects_pan_when_encryption_is_not_configured(self):
+        user = get_user_model().objects.create_user(
+            username="pan-key-missing",
+            password="Secure-test-password-412!",
+        )
+        self.client.force_login(user)
+
+        response = self.client.patch(
+            reverse("accounts:profile"),
+            {"pan_number": "ABCDE1234F"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        user.refresh_from_db()
+        self.assertEqual(user.pan_encrypted, "")
 
     def test_password_change_rejects_an_incorrect_current_password(self):
         user = get_user_model().objects.create_user(

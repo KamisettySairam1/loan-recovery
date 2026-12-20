@@ -12,6 +12,7 @@ load_dotenv(REPOSITORY_ROOT / ".env")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in the environment.")
+PAN_ENCRYPTION_KEY = os.getenv("PAN_ENCRYPTION_KEY", "")
 
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() in {"1", "true", "yes"}
 ALLOWED_HOSTS = [

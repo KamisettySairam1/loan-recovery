@@ -7,6 +7,8 @@ import {
   LifecycleRowActions,
 } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
 import {
   createGroup,
@@ -40,9 +42,11 @@ const formMetadata = {
 
 export function GroupsPage() {
   const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const [groups, setGroups] = useState<FinancialGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState<GroupInput>(initialForm);
@@ -55,11 +59,11 @@ export function GroupsPage() {
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       setGroups(await listGroups(signal));
     } catch (requestError) {
-      if (!signal?.aborted) setError(requestError instanceof Error ? requestError.message : "Groups could not be loaded.");
+      if (!signal?.aborted) setLoadError(requestError instanceof Error ? requestError.message : "Groups could not be loaded.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -74,7 +78,6 @@ export function GroupsPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setError(null);
     try {
       const createdGroup = await createGroup(
         { ...form, settlement_due: form.settlement_due || null },
@@ -85,8 +88,9 @@ export function GroupsPage() {
       ));
       setForm(initialForm);
       setShowForm(false);
+      showAlert("Group added successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Group could not be saved.");
+      showAlert(requestError instanceof Error ? requestError.message : "Group could not be saved.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -94,26 +98,31 @@ export function GroupsPage() {
 
   async function toggleLifecycle(group: FinancialGroup, patch: LifecyclePatch) {
     setUpdatingId(group.id);
-    setError(null);
     try {
       const updated = await updateGroup(group.id, patch, csrfToken);
       setGroups((current) => replaceVersion(current, group, updated));
+      showAlert("Group status updated successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Group status could not be updated.");
+      showAlert(requestError instanceof Error ? requestError.message : "Group status could not be updated.", "error");
     } finally {
       setUpdatingId(null);
     }
   }
 
   async function removeGroup(group: FinancialGroup) {
-    if (!window.confirm(`Remove the "${group.name}" group?`)) return;
+    const confirmed = await confirm({
+      title: "Delete group?",
+      message: `Remove "${group.name}" from your active groups?`,
+      confirmLabel: "Delete group",
+    });
+    if (!confirmed) return;
     setDeletingId(group.id);
-    setError(null);
     try {
       await deleteGroup(group.id, csrfToken);
       setGroups((current) => current.filter((item) => item.id !== group.id));
+      showAlert("Group deleted successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Group could not be removed.");
+      showAlert(requestError instanceof Error ? requestError.message : "Group could not be removed.", "error");
     } finally {
       setDeletingId(null);
     }
@@ -134,7 +143,7 @@ export function GroupsPage() {
         </button>
       </section>
 
-      {error && !loading && <PageStatus loading={false} error={error} onRetry={() => void load()} />}
+      {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
 
       {showForm && (
         <FormPanel
@@ -179,7 +188,7 @@ export function GroupsPage() {
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
-        {!loading && !error && (
+        {!loading && !loadError && (
           <DataTable
             columns={groupColumns}
             rows={visibleGroups}

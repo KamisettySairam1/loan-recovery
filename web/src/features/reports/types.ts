@@ -10,6 +10,9 @@ export type SpendingCategory = {
 };
 
 export type FinancialSummary = {
+  annual_gross_income: string | null;
+  monthly_take_home_income: string | null;
+  estimated_monthly_surplus: string | null;
   income: string;
   expenses: string;
   balance: string;

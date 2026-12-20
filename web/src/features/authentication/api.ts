@@ -25,9 +25,15 @@ export type UserProfile = {
   first_name: string;
   last_name: string;
   mobile_number: string;
+  annual_gross_income: string | null;
+  monthly_take_home_income: string | null;
+  pan_masked: string | null;
+  has_pan: boolean;
 };
 
-export type ProfileChanges = UserProfile;
+export type ProfileChanges = Omit<UserProfile, "pan_masked" | "has_pan"> & {
+  pan_number?: string;
+};
 
 export type PasswordChanges = {
   current_password: string;

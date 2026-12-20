@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -20,6 +21,26 @@ class FinancialSummaryTests(APITestCase):
             password="Secure-test-123",
         )
         self.client.force_login(self.user)
+        self.user.annual_gross_income = Decimal("1000000.00")
+        self.user.monthly_take_home_income = Decimal("80000.00")
+        self.user.save(update_fields=["annual_gross_income", "monthly_take_home_income"])
+
+    def test_estimated_surplus_uses_take_home_pay_minus_monthly_expenses(self):
+        FinanceTransaction.objects.create(
+            user=self.user,
+            kind=FinanceTransaction.Kind.EXPENSE,
+            amount=Decimal("35000.00"),
+            category="housing",
+            description="Monthly housing payment",
+            transaction_date=date.today(),
+        )
+
+        response = self.client.get(reverse("reports:summary"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["monthly_take_home_income"], "80000.00")
+        self.assertEqual(response.json()["expenses"], "35000.00")
+        self.assertEqual(response.json()["estimated_monthly_surplus"], "45000.00")
 
     def test_summary_aggregates_financial_records_by_kind(self):
         FinanceAccount.objects.create(
@@ -124,6 +145,9 @@ class FinancialSummaryTests(APITestCase):
         self.assertEqual(response.json()["cash_flow"], "400.00")
         self.assertEqual(response.json()["net_position"], "500.00")
         self.assertEqual(response.json()["savings_rate"], "80.00")
+        self.assertEqual(response.json()["annual_gross_income"], "1000000.00")
+        self.assertEqual(response.json()["monthly_take_home_income"], "80000.00")
+        self.assertEqual(response.json()["estimated_monthly_surplus"], "79900.00")
         self.assertEqual(
             response.json()["category_breakdown"],
             [{"category": "food", "amount": "100.00"}],

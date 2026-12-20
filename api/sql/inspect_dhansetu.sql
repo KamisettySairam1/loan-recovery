@@ -76,6 +76,17 @@ BEGIN
 END
 $$;
 
+ALTER TABLE IF EXISTS public.accounts_user
+    ADD COLUMN IF NOT EXISTS annual_gross_income numeric(14, 2),
+    ADD COLUMN IF NOT EXISTS monthly_take_home_income numeric(14, 2),
+    ADD COLUMN IF NOT EXISTS pan_encrypted text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS pan_fingerprint varchar(64),
+    ADD COLUMN IF NOT EXISTS pan_last_four varchar(4) NOT NULL DEFAULT '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_unique_pan_fingerprint
+    ON public.accounts_user (pan_fingerprint)
+    WHERE pan_fingerprint IS NOT NULL;
+`````````````
 -- Group memberships can recur across versions of a group.
 ALTER TABLE IF EXISTS public.group_member
     DROP CONSTRAINT IF EXISTS group_member_user_unique;

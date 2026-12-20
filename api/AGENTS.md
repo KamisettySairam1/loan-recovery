@@ -21,6 +21,7 @@ Read the repository `AGENTS.md` and README as well as this file before changing 
 - Use database transactions for multi-step balance, payment, allocation, or recovery operations. Add database constraints for invariants that must always hold.
 - Keep serverless database connection lifetimes short and use the managed provider's pooler where available. Never run schema migrations during request handling or function initialization.
 - Keep an auditable history for material financial or account-state changes. Do not log passwords, session identifiers, payment credentials, or unnecessary borrower personal data.
+- Minimize collection of identity data. PAN values must be encrypted by the API before storage, must never be returned in plaintext or logged, and must use the API-only `PAN_ENCRYPTION_KEY`.
 - Use synthetic data only in fixtures, tests, and examples.
 
 ## Validation

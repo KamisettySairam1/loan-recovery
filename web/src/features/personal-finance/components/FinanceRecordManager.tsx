@@ -3,6 +3,8 @@ import { useSession } from "../../../app/SessionContext";
 import { DataTable, type DataColumn } from "../../../components/ui/DataTable";
 import { FormPanel } from "../../../components/ui/FormPanel";
 import { PageStatus } from "../../../components/ui/PageStatus";
+import { useCustomAlert } from "../../../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../../../components/ui/ConfirmDialogService";
 import {
   LifecycleFilterControls,
   LifecycleRowActions,
@@ -72,11 +74,11 @@ export function FinanceRecordManager<
   renderFields,
 }: FinanceRecordManagerProps<RecordType, Input>) {
   const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const [records, setRecords] = useState<RecordType[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -116,30 +118,23 @@ export function FinanceRecordManager<
     setShowForm(false);
     setEditingRecord(null);
     setForm(copyInput(initialForm));
-    setActionError(null);
   }
 
   function openCreateForm() {
     setForm(copyInput(initialForm));
     setEditingRecord(null);
-    setActionError(null);
-    setSuccessMessage(null);
     setShowForm(true);
   }
 
   function beginEdit(record: RecordType) {
     setForm(getFormValue(record));
     setEditingRecord(record);
-    setActionError(null);
-    setSuccessMessage(null);
     setShowForm(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       const saved = editingRecord
         ? await updateRecord(editingRecord.id, form, csrfToken)
@@ -149,17 +144,16 @@ export function FinanceRecordManager<
           ? replaceVersion(current, editingRecord, saved)
           : [saved, ...current],
       );
-      setSuccessMessage(
+      showAlert(
         editingRecord
-          ? personalFinancePage.updatedMessage
-          : personalFinancePage.savedMessage,
+          ? `${recordLabel} updated successfully.`
+          : `${recordLabel} added successfully.`,
       );
       closeForm();
     } catch (requestError) {
-      setActionError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Your finance record could not be saved.",
+      showAlert(
+        requestError instanceof Error ? requestError.message : `${recordLabel} could not be saved.`,
+        "error",
       );
     } finally {
       setSubmitting(false);
@@ -167,22 +161,22 @@ export function FinanceRecordManager<
   }
 
   async function remove(record: RecordType) {
-    if (!window.confirm(personalFinancePage.deleteConfirmation(getRecordName(record)))) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: `Delete ${recordLabel.toLowerCase()}?`,
+      message: personalFinancePage.deleteConfirmation(getRecordName(record)),
+      confirmLabel: `Delete ${recordLabel.toLowerCase()}`,
+    });
+    if (!confirmed) return;
     setDeletingId(record.id);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       await deleteRecord(record.id, csrfToken);
       setRecords((current) => current.filter((item) => item.id !== record.id));
       if (editingRecord?.id === record.id) closeForm();
-      setSuccessMessage(personalFinancePage.deletedMessage);
+      showAlert(`${recordLabel} deleted successfully.`);
     } catch (requestError) {
-      setActionError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Your finance record could not be removed.",
+      showAlert(
+        requestError instanceof Error ? requestError.message : `${recordLabel} could not be deleted.`,
+        "error",
       );
     } finally {
       setDeletingId(null);
@@ -191,16 +185,14 @@ export function FinanceRecordManager<
 
   async function toggleLifecycle(record: RecordType, patch: LifecyclePatch) {
     setUpdatingId(record.id);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       const saved = await updateRecord(record.id, patch, csrfToken);
       setRecords((current) => replaceVersion(current, record, saved));
+      showAlert(`${recordLabel} status updated successfully.`);
     } catch (requestError) {
-      setActionError(
-        requestError instanceof Error
-          ? requestError.message
-          : "The record status could not be updated.",
+      showAlert(
+        requestError instanceof Error ? requestError.message : `${recordLabel} status could not be updated.`,
+        "error",
       );
     } finally {
       setUpdatingId(null);
@@ -229,13 +221,6 @@ export function FinanceRecordManager<
       {loadError && !loading && (
         <PageStatus loading={false} error={loadError} onRetry={() => void load()} />
       )}
-      {actionError && <p className="inline-alert" role="alert">{actionError}</p>}
-      {successMessage && (
-        <p className="success-message" role="status" aria-live="polite">
-          {successMessage}
-        </p>
-      )}
-
       {showForm && (
         <FormPanel
           title={editingRecord ? `Edit ${recordLabel}` : `Add ${recordLabel}`}

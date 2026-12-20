@@ -59,6 +59,20 @@ const page = {
       icon: "↗",
     },
     {
+      key: "annual_gross_income",
+      label: "Annual gross income",
+      description: "Your profile-reported yearly income before deductions.",
+      tone: "blue",
+      icon: "₹",
+    },
+    {
+      key: "monthly_take_home_income",
+      label: "Monthly take-home pay",
+      description: "Your profile-reported monthly amount after deductions.",
+      tone: "blue",
+      icon: "₹",
+    },
+    {
       key: "expenses",
       label: "Expenses this month",
       description: "Spending recorded since the start of this month.",
@@ -137,16 +151,21 @@ export function DashboardPage() {
       <PageStatus loading={loading} error={error} onRetry={() => void load()} />
       {metricValues && (
         <section className="metrics-grid finance-metrics" aria-label="Financial overview">
-          {page.metrics.map((metric) => (
-            <article className="metric-card" key={metric.key}>
-              <div className="metric-top">
-                <span>{metric.label}</span>
-                <span className={`metric-icon ${metric.tone}`} aria-hidden="true">{metric.icon}</span>
-              </div>
-              <div className="metric-value">{formatMoney(metricValues[metric.key])}</div>
-              <p className="metric-description">{metric.description}</p>
-            </article>
-          ))}
+          {page.metrics.map((metric) => {
+            const value = metricValues[metric.key];
+            return (
+              <article className="metric-card" key={metric.key}>
+                <div className="metric-top">
+                  <span>{metric.label}</span>
+                  <span className={`metric-icon ${metric.tone}`} aria-hidden="true">{metric.icon}</span>
+                </div>
+                <div className="metric-value">
+                  {value === null ? "Not set" : formatMoney(value)}
+                </div>
+                <p className="metric-description">{metric.description}</p>
+              </article>
+            );
+          })}
         </section>
       )}
 
@@ -166,6 +185,22 @@ export function DashboardPage() {
                 {summary.savings_rate}%
               </strong>
               <p>Share of this month’s income remaining after expenses.</p>
+            </div>
+            <div className="overview-insight">
+              <span>Estimated take-home remaining</span>
+              <strong className={
+                summary.estimated_monthly_surplus?.startsWith("-")
+                  ? "loss-value"
+                  : "positive-value"
+              }>
+                {summary.estimated_monthly_surplus === null
+                  ? "Add take-home pay"
+                  : formatMoney(summary.estimated_monthly_surplus)}
+              </strong>
+              <p>
+                Monthly take-home pay minus expenses recorded this month.
+                {!summary.monthly_take_home_income && " Add it in Account preferences to see this estimate."}
+              </p>
             </div>
           </section>
           <div className="overview-chart-grid">
@@ -204,7 +239,6 @@ export function DashboardPage() {
           />
         )}
       </section>
-      <footer className="page-footer">DhanSetu <span>·</span> Your money. Your trust. Your control.</footer>
     </>
   );
 }

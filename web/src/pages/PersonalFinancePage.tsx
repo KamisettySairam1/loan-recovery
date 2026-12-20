@@ -81,7 +81,10 @@ export function PersonalFinancePage() {
         </div>
       </section>
 
-      <p className="finance-page-note">{personalFinancePage.note}</p>
+      <p className="finance-page-note">
+        <span className="finance-page-note-icon" aria-hidden="true">i</span>
+        <span>{personalFinancePage.note}</span>
+      </p>
 
       <nav className="finance-section-tabs" aria-label="Personal finance sections" role="tablist">
         {financeSections.map((item) => (

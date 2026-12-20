@@ -13,6 +13,21 @@ class SpendingCategorySerializer(serializers.Serializer):
 
 
 class FinancialSummarySerializer(serializers.Serializer):
+    annual_gross_income = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        allow_null=True,
+    )
+    monthly_take_home_income = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        allow_null=True,
+    )
+    estimated_monthly_surplus = serializers.DecimalField(
+        max_digits=20,
+        decimal_places=2,
+        allow_null=True,
+    )
     income = serializers.DecimalField(max_digits=20, decimal_places=2)
     expenses = serializers.DecimalField(max_digits=20, decimal_places=2)
     balance = serializers.DecimalField(max_digits=20, decimal_places=2)

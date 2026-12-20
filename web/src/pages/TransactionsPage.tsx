@@ -7,6 +7,8 @@ import {
   LifecycleRowActions,
 } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
 import {
   createTransaction,
@@ -60,12 +62,12 @@ function sortTransactions(records: TransactionRecord[]): TransactionRecord[] {
 
 export function TransactionsPage() {
   const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const formPanelRef = useRef<HTMLDivElement>(null);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -109,7 +111,6 @@ export function TransactionsPage() {
     setShowForm(false);
     setEditingTransaction(null);
     resetForm();
-    setActionError(null);
   }
 
   function toggleForm() {
@@ -119,8 +120,6 @@ export function TransactionsPage() {
     }
     setEditingTransaction(null);
     resetForm();
-    setActionError(null);
-    setSuccessMessage(null);
     setShowForm(true);
   }
 
@@ -133,16 +132,12 @@ export function TransactionsPage() {
       description: transaction.description,
       transaction_date: transaction.transaction_date,
     });
-    setActionError(null);
-    setSuccessMessage(null);
     setShowForm(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       const saved = editingTransaction
         ? await updateTransaction(editingTransaction.id, form, csrfToken)
@@ -154,31 +149,40 @@ export function TransactionsPage() {
             : [...current, saved],
         ),
       );
-      setSuccessMessage(
+      showAlert(
         editingTransaction ? transactionPage.updatedMessage : transactionPage.successMessage,
       );
       closeForm();
     } catch (requestError) {
-      setActionError(requestError instanceof Error ? requestError.message : "Transaction could not be saved.");
+      showAlert(
+        requestError instanceof Error ? requestError.message : "Transaction could not be saved.",
+        "error",
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   async function remove(transaction: TransactionRecord) {
-    if (!window.confirm(transactionPage.deleteConfirmation(transaction.description))) return;
+    const confirmed = await confirm({
+      title: "Delete transaction?",
+      message: transactionPage.deleteConfirmation(transaction.description),
+      confirmLabel: "Delete transaction",
+    });
+    if (!confirmed) return;
     setDeletingId(transaction.id);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       await deleteTransaction(transaction.id, csrfToken);
       setTransactions((current) =>
         current.filter((item) => item.id !== transaction.id),
       );
       if (editingTransaction?.id === transaction.id) closeForm();
-      setSuccessMessage(transactionPage.deletedMessage);
+      showAlert(transactionPage.deletedMessage);
     } catch (requestError) {
-      setActionError(requestError instanceof Error ? requestError.message : "Transaction could not be deleted.");
+      showAlert(
+        requestError instanceof Error ? requestError.message : "Transaction could not be deleted.",
+        "error",
+      );
     } finally {
       setDeletingId(null);
     }
@@ -189,16 +193,16 @@ export function TransactionsPage() {
     patch: LifecyclePatch,
   ) {
     setUpdatingId(transaction.id);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       const saved = await updateTransaction(transaction.id, patch, csrfToken);
       setTransactions((current) => replaceVersion(current, transaction, saved));
+      showAlert("Transaction status updated successfully.");
     } catch (requestError) {
-      setActionError(
+      showAlert(
         requestError instanceof Error
           ? requestError.message
           : "The transaction status could not be updated.",
+        "error",
       );
     } finally {
       setUpdatingId(null);
@@ -222,9 +226,6 @@ export function TransactionsPage() {
       </section>
 
       {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
-      {actionError && <p className="inline-alert" role="alert">{actionError}</p>}
-      {successMessage && <p className="success-message" role="status" aria-live="polite">{successMessage}</p>}
-
       {showForm && (
         <div className="transaction-form-anchor" ref={formPanelRef}>
           <FormPanel

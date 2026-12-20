@@ -16,7 +16,7 @@ const page = {
   title: "Account preferences",
   description: "Manage your profile, security, and workspace appearance.",
   profile: "Personal details",
-  profileDescription: "Keep your account information up to date.",
+  profileDescription: "Manage your contact details and income figures used in overview comparisons.",
   profileLoading: "Loading your account details…",
   password: "Change password",
   passwordDescription: "Confirm your current password before choosing a new one.",
@@ -39,6 +39,7 @@ export function SettingsPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileFieldErrors, setProfileFieldErrors] = useState<Record<string, string>>({});
+  const [panNumber, setPanNumber] = useState("");
   const [profileSaved, setProfileSaved] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -85,9 +86,16 @@ export function SettingsPage() {
     setProfileFieldErrors({});
     setProfileSaved(false);
     try {
-      const updatedProfile = await updateProfile(profile, csrfToken);
+      const updatedProfile = await updateProfile(
+        {
+          ...profile,
+          pan_number: panNumber.trim().toUpperCase() || undefined,
+        },
+        csrfToken,
+      );
       setProfile(updatedProfile);
       setSavedProfile(updatedProfile);
+      setPanNumber("");
       setProfileSaved(true);
       await refresh();
     } catch (requestError) {
@@ -186,6 +194,62 @@ export function SettingsPage() {
               onChange={(event) => setProfile({ ...profile, mobile_number: event.target.value })}
               error={profileFieldErrors.mobile_number}
             />
+            <FormField
+              id="profile-annual-gross-income"
+              label="Annual gross income (INR)"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={profile.annual_gross_income ?? ""}
+              onChange={(event) =>
+                setProfile({
+                  ...profile,
+                  annual_gross_income: event.target.value || null,
+                })
+              }
+              error={profileFieldErrors.annual_gross_income}
+            />
+            <FormField
+              id="profile-monthly-take-home-income"
+              label="Monthly take-home pay (INR)"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={profile.monthly_take_home_income ?? ""}
+              onChange={(event) =>
+                setProfile({
+                  ...profile,
+                  monthly_take_home_income: event.target.value || null,
+                })
+              }
+              error={profileFieldErrors.monthly_take_home_income}
+            />
+            <div className="profile-pan-field">
+              <FormField
+                id="profile-pan-number"
+                label="PAN number"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                maxLength={10}
+                minLength={10}
+                pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]"
+                value={panNumber}
+                placeholder={profile.has_pan ? "Enter a new PAN to replace" : "Required to complete your profile"}
+                onChange={(event) =>
+                  setPanNumber(event.target.value.toUpperCase().replace(/\s/g, ""))
+                }
+                required={!profile.has_pan}
+                error={profileFieldErrors.pan_number}
+              />
+              <p className="settings-note">
+                {profile.has_pan
+                  ? `PAN on file: ${profile.pan_masked}. The full number is encrypted and never returned.`
+                  : "PAN is required to save your profile. It is encrypted before storage and only its last four characters are shown."}
+              </p>
+            </div>
             <div className="form-actions">
               <button
                 className="secondary-button"
@@ -193,6 +257,7 @@ export function SettingsPage() {
                 disabled={!savedProfile || profileSaving}
                 onClick={() => {
                   if (savedProfile) setProfile(savedProfile);
+                  setPanNumber("");
                   setProfileFieldErrors({});
                   setProfileError(null);
                   setProfileSaved(false);

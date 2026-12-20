@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
+import { CustomAlertProvider } from "../components/ui/CustomAlertService";
+import { ConfirmDialogProvider } from "../components/ui/ConfirmDialogService";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
@@ -56,22 +58,26 @@ function App() {
     <BrowserRouter>
       <SessionProvider>
         <ThemeProvider>
-          <Routes>
-            <Route path="/login" element={<AccessPage mode="login" />} />
-            <Route path="/register" element={<AccessPage mode="register" />} />
-            <Route element={<ProtectedApp />}>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/transactions" element={<TransactionsPage />} />
-              <Route path="/finance" element={<PersonalFinancePage />} />
-              <Route path="/loans" element={<LoansPage />} />
-              <Route path="/groups" element={<GroupsPage />} />
-              <Route path="/reminders" element={<RemindersPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/overview" element={<Navigate to="/" replace />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
+          <CustomAlertProvider>
+            <ConfirmDialogProvider>
+              <Routes>
+                <Route path="/login" element={<AccessPage mode="login" />} />
+                <Route path="/register" element={<AccessPage mode="register" />} />
+                <Route element={<ProtectedApp />}>
+                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/transactions" element={<TransactionsPage />} />
+                  <Route path="/finance" element={<PersonalFinancePage />} />
+                  <Route path="/loans" element={<LoansPage />} />
+                  <Route path="/groups" element={<GroupsPage />} />
+                  <Route path="/reminders" element={<RemindersPage />} />
+                  <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/overview" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Routes>
+            </ConfirmDialogProvider>
+          </CustomAlertProvider>
         </ThemeProvider>
       </SessionProvider>
     </BrowserRouter>

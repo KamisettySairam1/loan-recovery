@@ -23,6 +23,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="page-content">
           {children}
         </div>
+        <footer className="app-footer">
+          <div className="app-footer-content">
+            <span>DhanSetu <span aria-hidden="true">·</span> Your money. Your trust. Your control.</span>
+            <span>© 2027 Yukti Genesis. All rights reserved.</span>
+          </div>
+        </footer>
       </main>
     </div>
   );

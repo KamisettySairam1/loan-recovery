@@ -7,6 +7,8 @@ import {
   LifecycleRowActions,
 } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
 import { createLoan, deleteLoan, listLoans, updateLoan } from "../features/loans/api";
 import { loanColumns, loanDirectionOptions, loanPage } from "../features/loans/metadata";
@@ -39,9 +41,11 @@ const formMetadata = {
 
 export function LoansPage() {
   const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const [loans, setLoans] = useState<LoanRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState<LoanInput>(initialForm);
@@ -54,11 +58,11 @@ export function LoansPage() {
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       setLoans(await listLoans(signal));
     } catch (requestError) {
-      if (!signal?.aborted) setError(requestError instanceof Error ? requestError.message : "Loans could not be loaded.");
+      if (!signal?.aborted) setLoadError(requestError instanceof Error ? requestError.message : "Loans could not be loaded.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -73,7 +77,6 @@ export function LoansPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setError(null);
     try {
       const createdLoan = await createLoan(form, csrfToken);
       setLoans((current) => [...current, createdLoan].sort(
@@ -81,8 +84,9 @@ export function LoansPage() {
       ));
       setForm(initialForm);
       setShowForm(false);
+      showAlert("Loan added successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Loan could not be saved.");
+      showAlert(requestError instanceof Error ? requestError.message : "Loan could not be saved.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -90,26 +94,31 @@ export function LoansPage() {
 
   async function toggleLifecycle(loan: LoanRecord, patch: LifecyclePatch) {
     setUpdatingId(loan.id);
-    setError(null);
     try {
       const updated = await updateLoan(loan.id, patch, csrfToken);
       setLoans((current) => replaceVersion(current, loan, updated));
+      showAlert("Loan status updated successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Loan status could not be updated.");
+      showAlert(requestError instanceof Error ? requestError.message : "Loan status could not be updated.", "error");
     } finally {
       setUpdatingId(null);
     }
   }
 
   async function removeLoan(loan: LoanRecord) {
-    if (!window.confirm(`Remove the loan with ${loan.counterparty_name}?`)) return;
+    const confirmed = await confirm({
+      title: "Delete loan record?",
+      message: `Remove the loan with ${loan.counterparty_name} from your active records?`,
+      confirmLabel: "Delete loan",
+    });
+    if (!confirmed) return;
     setDeletingId(loan.id);
-    setError(null);
     try {
       await deleteLoan(loan.id, csrfToken);
       setLoans((current) => current.filter((item) => item.id !== loan.id));
+      showAlert("Loan deleted successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Loan could not be removed.");
+      showAlert(requestError instanceof Error ? requestError.message : "Loan could not be removed.", "error");
     } finally {
       setDeletingId(null);
     }
@@ -130,7 +139,7 @@ export function LoansPage() {
         </button>
       </section>
 
-      {error && !loading && <PageStatus loading={false} error={error} onRetry={() => void load()} />}
+      {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
 
       {showForm && (
         <FormPanel
@@ -189,7 +198,7 @@ export function LoansPage() {
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
-        {!loading && !error && (
+        {!loading && !loadError && (
           <DataTable
             columns={loanColumns}
             rows={visibleLoans}

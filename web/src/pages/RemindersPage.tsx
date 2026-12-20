@@ -5,6 +5,8 @@ import {
   LifecycleRowActions,
 } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
 import {
   createReminder,
@@ -37,6 +39,8 @@ function formatDueAt(value: string): string {
 
 export function RemindersPage() {
   const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const [reminders, setReminders] = useState<ReminderRecord[]>([]);
   const [form, setForm] = useState<ReminderInput>({
     title: "",
@@ -45,7 +49,7 @@ export function RemindersPage() {
   });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [filters, setFilters] = useState<LifecycleFilters>({
     active: "active",
@@ -55,12 +59,12 @@ export function RemindersPage() {
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       setReminders(await listReminders(signal));
     } catch (requestError) {
       if (!signal?.aborted) {
-        setError(requestError instanceof Error ? requestError.message : "Reminders could not be loaded.");
+        setLoadError(requestError instanceof Error ? requestError.message : "Reminders could not be loaded.");
       }
     } finally {
       if (!signal?.aborted) setLoading(false);
@@ -81,38 +85,44 @@ export function RemindersPage() {
   async function submitReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setError(null);
     try {
       await createReminder(
         { ...form, due_at: new Date(form.due_at).toISOString() },
         csrfToken,
       );
       setForm({ title: "", notes: "", due_at: getDefaultDueAt() });
+      showAlert("Reminder added successfully.");
       await load();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Reminder could not be saved.");
+      showAlert(requestError instanceof Error ? requestError.message : "Reminder could not be saved.", "error");
     } finally {
       setSubmitting(false);
     }
   }
 
   async function completeReminder(reminder: ReminderRecord) {
-    setError(null);
     try {
       const updated = await setReminderStatus(reminder.id, "completed", csrfToken);
       setReminders((current) => replaceVersion(current, reminder, updated));
+      showAlert("Reminder completed successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Reminder could not be updated.");
+      showAlert(requestError instanceof Error ? requestError.message : "Reminder could not be updated.", "error");
     }
   }
 
   async function removeReminder(reminder: ReminderRecord) {
-    setError(null);
+    const confirmed = await confirm({
+      title: "Delete reminder?",
+      message: `Remove "${reminder.title}" from your active reminders?`,
+      confirmLabel: "Delete reminder",
+    });
+    if (!confirmed) return;
     try {
       await deleteReminder(reminder.id, csrfToken);
       setReminders((current) => current.filter((item) => item.id !== reminder.id));
+      showAlert("Reminder deleted successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Reminder could not be deleted.");
+      showAlert(requestError instanceof Error ? requestError.message : "Reminder could not be deleted.", "error");
     }
   }
 
@@ -121,12 +131,12 @@ export function RemindersPage() {
     patch: LifecyclePatch,
   ) {
     setUpdatingId(reminder.id);
-    setError(null);
     try {
       const updated = await updateReminder(reminder.id, patch, csrfToken);
       setReminders((current) => replaceVersion(current, reminder, updated));
+      showAlert("Reminder status updated successfully.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Reminder status could not be updated.");
+      showAlert(requestError instanceof Error ? requestError.message : "Reminder status could not be updated.", "error");
     } finally {
       setUpdatingId(null);
     }
@@ -157,7 +167,7 @@ export function RemindersPage() {
           {dueCount} {dueCount === 1 ? "reminder is" : "reminders are"} due and need your attention.
         </div>
       )}
-      {error && <div className="inline-alert" role="alert">{error}</div>}
+      {loadError && <div className="inline-alert" role="alert">{loadError}</div>}
       <section className="panel form-panel">
         <div className="panel-heading form-panel-heading">
           <div>
@@ -205,13 +215,13 @@ export function RemindersPage() {
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
-        {!loading && !error && visibleReminders.length === 0 && (
+        {!loading && !loadError && visibleReminders.length === 0 && (
           <div className="table-empty-state">
             <strong>{reminderPage.emptyTitle}</strong>
             <p>{reminderPage.emptyDescription}</p>
           </div>
         )}
-        {!loading && !error && visibleReminders.length > 0 && (
+        {!loading && !loadError && visibleReminders.length > 0 && (
           <ul className="reminder-list">
             {visibleReminders.map((reminder) => {
               const isCompleted = reminder.status === "completed";
