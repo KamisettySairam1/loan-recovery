@@ -9,6 +9,7 @@ from .models import (
     FinancialLiability,
     FinancialAuditEvent,
     MonthlyBudget,
+    TransactionApprovalEvent,
 )
 
 
@@ -63,4 +64,10 @@ class FinancialGoalAdmin(admin.ModelAdmin):
 @admin.register(FinancialAuditEvent)
 class FinancialAuditEventAdmin(ReadOnlyAuditAdmin):
     list_display = ["id", "user", "transaction", "entity_type", "action", "created_at"]
+    list_filter = ["action", "created_at"]
+
+
+@admin.register(TransactionApprovalEvent)
+class TransactionApprovalEventAdmin(ReadOnlyAuditAdmin):
+    list_display = ["id", "transaction", "actor", "action", "created_at"]
     list_filter = ["action", "created_at"]

@@ -1,0 +1,229 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useSession } from "../../app/SessionContext";
+import { useCustomAlert } from "../../components/ui/CustomAlertService";
+import { FormField } from "../../components/ui/FormField";
+import {
+  getCommunicationStatus,
+  sendEmailNotification,
+  sendWhatsAppNotification,
+  type CommunicationStatus,
+} from "./api";
+
+type SendNotificationModalProps = {
+  open: boolean;
+  onClose: () => void;
+  defaultSubject: string;
+  defaultMessage: string;
+  entityType: string;
+  entityId?: string;
+};
+
+export function SendNotificationModal({
+  open,
+  onClose,
+  defaultSubject,
+  defaultMessage,
+  entityType,
+  entityId = "",
+}: SendNotificationModalProps) {
+  const { csrfToken } = useSession();
+  const { showAlert } = useCustomAlert();
+  const [channel, setChannel] = useState<"email" | "whatsapp">("email");
+  const [status, setStatus] = useState<CommunicationStatus | null>(null);
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [subject, setSubject] = useState(defaultSubject);
+  const [message, setMessage] = useState(defaultMessage);
+  const [sending, setSending] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setSubject(defaultSubject);
+    setMessage(defaultMessage);
+    setWhatsappUrl(null);
+    const controller = new AbortController();
+    void getCommunicationStatus(controller.signal).then(setStatus, () => {});
+    return () => controller.abort();
+  }, [open, defaultSubject, defaultMessage]);
+
+  if (!open) return null;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSending(true);
+    setWhatsappUrl(null);
+    try {
+      if (channel === "email") {
+        const result = await sendEmailNotification(
+          {
+            recipient_email: email.trim(),
+            subject: subject.trim(),
+            message: message.trim(),
+            entity_type: entityType,
+            entity_id: entityId,
+          },
+          csrfToken,
+        );
+        showAlert(
+          result.status === "sent"
+            ? "Email sent successfully."
+            : "Email logged locally (configure SMTP env vars for live delivery).",
+        );
+        onClose();
+      } else {
+        const result = await sendWhatsAppNotification(
+          {
+            phone_number: phone.trim(),
+            message: message.trim(),
+            entity_type: entityType,
+            entity_id: entityId,
+          },
+          csrfToken,
+        );
+        if (result.status === "sent") {
+          showAlert("WhatsApp message sent via Business Cloud API.");
+          onClose();
+        } else if (result.whatsapp_url) {
+          setWhatsappUrl(result.whatsapp_url);
+          showAlert("WhatsApp link generated — click Open WhatsApp to send.");
+        }
+      }
+    } catch (requestError) {
+      showAlert(
+        requestError instanceof Error ? requestError.message : "Could not send notification.",
+        "error",
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-label="Send notification">
+      <div className="ds-modal">
+        <div className="ds-modal-header">
+          <h2>Send via Email or WhatsApp</h2>
+          <button
+            className="icon-close-button"
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            title="Close"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel">
+          <button
+            className={channel === "email" ? "primary-button" : "secondary-button"}
+            type="button"
+            role="tab"
+            aria-selected={channel === "email"}
+            onClick={() => {
+              setChannel("email");
+              setWhatsappUrl(null);
+            }}
+          >
+            Email
+          </button>
+          <button
+            className={channel === "whatsapp" ? "primary-button" : "secondary-button"}
+            type="button"
+            role="tab"
+            aria-selected={channel === "whatsapp"}
+            onClick={() => setChannel("whatsapp")}
+          >
+            WhatsApp
+          </button>
+        </div>
+
+        {status && (
+          <span className="comm-mode-pill">
+            {channel === "email"
+              ? status.email_configured
+                ? "Mode: Live SMTP delivery"
+                : "Mode: Dev console log (set EMAIL_HOST for live SMTP)"
+              : status.whatsapp_configured
+                ? "Mode: WhatsApp Business Cloud API"
+                : "Mode: Safe WhatsApp link launcher (set WHATSAPP_* keys for API send)"}
+          </span>
+        )}
+
+        <form className="access-form" onSubmit={(event) => void handleSubmit(event)}>
+          {channel === "email" ? (
+            <>
+              <FormField
+                id="comm-email"
+                label="Recipient email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+              <FormField
+                id="comm-subject"
+                label="Subject"
+                value={subject}
+                maxLength={200}
+                onChange={(event) => setSubject(event.target.value)}
+                required
+              />
+            </>
+          ) : (
+            <FormField
+              id="comm-phone"
+              label="WhatsApp number (with country code, e.g. 919876543210)"
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              required
+            />
+          )}
+
+          <div className="form-field">
+            <label htmlFor="comm-message">Message</label>
+            <textarea
+              id="comm-message"
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              maxLength={2000}
+              required
+            />
+          </div>
+
+          <p className="password-guidance">
+            Recipient contacts and message contents are encrypted at rest in DhanSetu logs.
+          </p>
+
+          {whatsappUrl && (
+            <a
+              className="primary-button"
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open WhatsApp to send →
+            </a>
+          )}
+
+          <div className="form-actions">
+            <button className="secondary-button" type="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button className="primary-button" type="submit" disabled={sending}>
+              {sending
+                ? "Sending…"
+                : channel === "email"
+                  ? "Send email"
+                  : status?.whatsapp_configured
+                    ? "Send WhatsApp"
+                    : "Generate WhatsApp link"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

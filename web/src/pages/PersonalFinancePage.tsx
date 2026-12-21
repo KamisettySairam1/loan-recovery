@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FormField, SelectField } from "../components/ui/FormField";
+import { ComboField, FormField, SelectField } from "../components/ui/FormField";
 import { FinanceRecordManager } from "../features/personal-finance/components/FinanceRecordManager";
 import * as financeApi from "../features/personal-finance/api";
 import {
@@ -18,7 +18,6 @@ import {
 } from "../features/personal-finance/metadata";
 import { transactionCategoryOptions } from "../features/transactions/metadata";
 import type {
-  AssetType,
   FinancialAsset,
   FinancialAssetInput,
   FinancialGoal,
@@ -26,7 +25,6 @@ import type {
   FinancialLiability,
   FinancialLiabilityInput,
   GoalStatus,
-  LiabilityType,
   MonthlyBudget,
   MonthlyBudgetInput,
 } from "../features/personal-finance/types";
@@ -141,12 +139,14 @@ export function PersonalFinancePage() {
                   onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                   required
                 />
-                <SelectField
+                <ComboField
                   id="asset-type"
-                  label={financeFormMetadata.assetTypeLabel}
-                  options={assetTypeOptions}
+                  label={`${financeFormMetadata.assetTypeLabel} (pick or type custom)`}
+                  suggestions={assetTypeOptions}
                   value={form.asset_type}
-                  onChange={(asset_type) => setForm((current) => ({ ...current, asset_type: asset_type as AssetType }))}
+                  maxLength={40}
+                  placeholder="e.g. stocks, gold, crypto, nps, vehicle…"
+                  onChange={(asset_type) => setForm((current) => ({ ...current, asset_type }))}
                   required
                 />
                 <FormField
@@ -212,12 +212,14 @@ export function PersonalFinancePage() {
                   onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                   required
                 />
-                <SelectField
+                <ComboField
                   id="liability-type"
-                  label={financeFormMetadata.liabilityTypeLabel}
-                  options={liabilityTypeOptions}
+                  label={`${financeFormMetadata.liabilityTypeLabel} (pick or type custom)`}
+                  suggestions={liabilityTypeOptions}
                   value={form.liability_type}
-                  onChange={(liability_type) => setForm((current) => ({ ...current, liability_type: liability_type as LiabilityType }))}
+                  maxLength={40}
+                  placeholder="e.g. home_loan, credit_card, education_loan…"
+                  onChange={(liability_type) => setForm((current) => ({ ...current, liability_type }))}
                   required
                 />
                 <FormField
@@ -280,12 +282,14 @@ export function PersonalFinancePage() {
                   onChange={(event) => setForm((current) => ({ ...current, month: event.target.value }))}
                   required
                 />
-                <SelectField
+                <ComboField
                   id="budget-category"
-                  label={financeFormMetadata.budgetCategoryLabel}
+                  label={`${financeFormMetadata.budgetCategoryLabel} (pick or type custom)`}
                   tooltip={financeFormMetadata.budgetCategoryTooltip}
-                  options={transactionCategoryOptions}
+                  suggestions={transactionCategoryOptions}
                   value={form.category}
+                  maxLength={64}
+                  placeholder="e.g. food, travel, subscriptions…"
                   onChange={(category) => setForm((current) => ({ ...current, category }))}
                   required
                 />

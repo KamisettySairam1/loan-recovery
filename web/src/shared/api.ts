@@ -5,6 +5,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly fieldErrors: Record<string, string> = {},
+    readonly payload: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -125,7 +126,7 @@ export async function apiRequest<Response>(
 
   if (!response.ok) {
     const { message, fieldErrors } = getErrorDetails(payload, response.status);
-    throw new ApiError(message, response.status, fieldErrors);
+    throw new ApiError(message, response.status, fieldErrors, payload);
   }
   if (payload === null) {
     throw new ApiError(

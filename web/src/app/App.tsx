@@ -4,6 +4,7 @@ import { AppShell } from "../components/layout/AppShell";
 import { CustomAlertProvider } from "../components/ui/CustomAlertService";
 import { ConfirmDialogProvider } from "../components/ui/ConfirmDialogService";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
+import { CommunityPage } from "../pages/CommunityPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
 import { LoansPage } from "../pages/LoansPage";
@@ -68,6 +69,7 @@ function App() {
                   <Route path="/transactions" element={<TransactionsPage />} />
                   <Route path="/finance" element={<PersonalFinancePage />} />
                   <Route path="/loans" element={<LoansPage />} />
+                  <Route path="/community" element={<CommunityPage />} />
                   <Route path="/groups" element={<GroupsPage />} />
                   <Route path="/reminders" element={<RemindersPage />} />
                   <Route path="/reports" element={<ReportsPage />} />

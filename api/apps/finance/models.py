@@ -22,8 +22,7 @@ class FinanceAccount(VersionedRecord):
     )
     name = models.CharField(max_length=80)
     account_type = models.CharField(
-        max_length=16,
-        choices=AccountType.choices,
+        max_length=32,
         default=AccountType.OTHER,
     )
     balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -53,16 +52,44 @@ class FinanceTransaction(VersionedRecord):
         REPAYMENT = "repayment", "Repayment"
         SAVINGS = "savings", "Savings"
 
+    class ApprovalStatus(models.TextChoices):
+        NOT_REQUIRED = "not_required", "Not required"
+        PENDING = "pending_approval", "Pending approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="finance_transactions",
     )
+    counterparty_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="counterparty_transactions",
+        null=True,
+        blank=True,
+    )
+    approval_status = models.CharField(
+        max_length=20,
+        choices=ApprovalStatus.choices,
+        default=ApprovalStatus.NOT_REQUIRED,
+    )
+    initiator_note_encrypted = models.TextField(blank=True, default="", editable=False)
+    decision_comment_encrypted = models.TextField(blank=True, default="", editable=False)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="decided_transactions",
+        null=True,
+        blank=True,
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
     kind = models.CharField(max_length=16, choices=Kind.choices)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="INR")
-    category = models.CharField(max_length=32)
+    category = models.CharField(max_length=64)
     description = models.CharField(max_length=240)
     transaction_date = models.DateField()
     idempotency_key = models.CharField(max_length=64, blank=True)
@@ -77,11 +104,25 @@ class FinanceTransaction(VersionedRecord):
                 fields=["user", "transaction_date"],
                 name="finance_tx_user_date_idx",
             ),
+            models.Index(
+                fields=["counterparty_user", "approval_status"],
+                name="finance_tx_counterparty_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0),
                 name="finance_transaction_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(approval_status="not_required")
+                    | (
+                        Q(counterparty_user__isnull=False)
+                        & ~Q(counterparty_user=models.F("user"))
+                    )
+                ),
+                name="finance_tx_counterparty_required",
             ),
             models.UniqueConstraint(
                 fields=["user", "idempotency_key"],
@@ -90,6 +131,33 @@ class FinanceTransaction(VersionedRecord):
             ),
             *versioned_record_constraints("finance_transaction"),
         ]
+
+
+class TransactionApprovalEvent(models.Model):
+    class Action(models.TextChoices):
+        PROPOSED = "proposed", "Proposed"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        COMMENTED = "commented", "Commented"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    transaction = models.ForeignKey(
+        FinanceTransaction,
+        on_delete=models.PROTECT,
+        related_name="approval_events",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="transaction_approval_events",
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    comment_encrypted = models.TextField(blank=True, default="", editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "finance_tx_approval_event"
+        ordering = ["created_at"]
 
 
 class FinancialAsset(VersionedRecord):
@@ -110,7 +178,7 @@ class FinancialAsset(VersionedRecord):
         related_name="financial_assets",
     )
     name = models.CharField(max_length=100)
-    asset_type = models.CharField(max_length=20, choices=AssetType.choices)
+    asset_type = models.CharField(max_length=40, default=AssetType.OTHER)
     value = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="INR")
     as_of_date = models.DateField()
@@ -145,7 +213,7 @@ class FinancialLiability(VersionedRecord):
         related_name="financial_liabilities",
     )
     name = models.CharField(max_length=100)
-    liability_type = models.CharField(max_length=20, choices=LiabilityType.choices)
+    liability_type = models.CharField(max_length=40, default=LiabilityType.OTHER)
     outstanding_amount = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="INR")
     due_date = models.DateField(blank=True, null=True)
@@ -173,7 +241,7 @@ class MonthlyBudget(VersionedRecord):
         related_name="monthly_budgets",
     )
     month = models.DateField()
-    category = models.CharField(max_length=32)
+    category = models.CharField(max_length=64)
     limit_amount = models.DecimalField(max_digits=14, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

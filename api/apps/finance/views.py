@@ -1,11 +1,17 @@
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.audit import audit_snapshot
+from apps.core.encryption import encrypt_text
 from apps.core.lifecycle import versioned_queryset
-from apps.core.versioning import soft_delete_record, update_version
+from apps.core.versioning import clone_version_row, lock_editable_version, soft_delete_record, update_version
 from .models import (
     FinanceAccount,
     FinanceTransaction,
@@ -14,6 +20,7 @@ from .models import (
     FinancialLiability,
     FinancialAuditEvent,
     MonthlyBudget,
+    TransactionApprovalEvent,
 )
 from .serializers import (
     FinanceAccountSerializer,
@@ -22,8 +29,15 @@ from .serializers import (
     FinancialGoalSerializer,
     FinancialLiabilitySerializer,
     MonthlyBudgetSerializer,
+    TransactionApprovalEventSerializer,
+    TransactionDecisionSerializer,
 )
 from .audit import audit_financial_record
+
+COUNTED_APPROVAL_STATUSES = (
+    FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+    FinanceTransaction.ApprovalStatus.APPROVED,
+)
 
 
 class FinanceAccountViewSet(viewsets.ModelViewSet):
@@ -96,9 +110,16 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return versioned_queryset(
-            FinanceTransaction.objects.filter(user=self.request.user),
+            FinanceTransaction.objects.filter(
+                Q(user=self.request.user) | Q(counterparty_user=self.request.user)
+            ).select_related("user", "counterparty_user", "decided_by"),
             self.request.query_params,
             self.action,
+        )
+
+    def _safe_audit_snapshot(self, record):
+        return audit_snapshot(
+            FinanceTransactionSerializer(record, context={"request": self.request}).data
         )
 
     @transaction.atomic
@@ -119,7 +140,9 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
                         status=status.HTTP_409_CONFLICT,
                     )
                 return Response(
-                    FinanceTransactionSerializer(existing).data,
+                    FinanceTransactionSerializer(
+                        existing, context={"request": request}
+                    ).data,
                     status=status.HTTP_200_OK,
                 )
 
@@ -148,41 +171,61 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
                             status=status.HTTP_409_CONFLICT,
                         )
                     return Response(
-                        FinanceTransactionSerializer(existing).data,
+                        FinanceTransactionSerializer(
+                            existing, context={"request": request}
+                        ).data,
                         status=status.HTTP_200_OK,
                     )
             return Response(
                 {"detail": "This transaction conflicts with an existing record."},
                 status=status.HTTP_409_CONFLICT,
             )
+        if record.counterparty_user_id:
+            TransactionApprovalEvent.objects.create(
+                transaction=record,
+                actor=request.user,
+                action=TransactionApprovalEvent.Action.PROPOSED,
+                comment_encrypted=record.initiator_note_encrypted,
+            )
         FinancialAuditEvent.objects.create(
             user=request.user,
             transaction=record,
             action="created",
-            new_state=audit_snapshot(FinanceTransactionSerializer(record).data),
+            new_state=self._safe_audit_snapshot(record),
         )
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
     @transaction.atomic
     def perform_update(self, serializer):
-        previous_state = audit_snapshot(
-            FinanceTransactionSerializer(serializer.instance).data
-        )
-        previous, record, action = update_version(serializer)
-        if action == "unchanged":
+        if serializer.instance.user_id != self.request.user.id:
+            raise PermissionDenied(
+                "Only the creator can edit this transaction. Use approve or reject to respond."
+            )
+        if (
+            serializer.instance.approval_status == FinanceTransaction.ApprovalStatus.APPROVED
+            and set(serializer.validated_data) - {"is_active"}
+        ):
+            raise ValidationError(
+                "Approved two-party transactions cannot be edited. Record a new transaction instead."
+            )
+        previous_state = self._safe_audit_snapshot(serializer.instance)
+        previous, record, action_name = update_version(serializer)
+        if action_name == "unchanged":
             return
         FinancialAuditEvent.objects.create(
             user=self.request.user,
             transaction=record,
-            action=action,
+            action=action_name,
             previous_state=previous_state,
-            new_state=audit_snapshot(FinanceTransactionSerializer(record).data),
+            new_state=self._safe_audit_snapshot(record),
         )
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        previous_state = audit_snapshot(FinanceTransactionSerializer(instance).data)
+        if instance.user_id != self.request.user.id:
+            raise PermissionDenied("Only the creator can remove this transaction.")
+        previous_state = self._safe_audit_snapshot(instance)
         instance = soft_delete_record(instance)
         FinancialAuditEvent.objects.create(
             user=self.request.user,
@@ -194,6 +237,129 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
                 "is_current": False,
                 "is_deleted": True,
             },
+        )
+
+    @action(detail=True, methods=["post"], url_path="decision")
+    @transaction.atomic
+    def decision(self, request, pk=None):
+        instance = self.get_object()
+        record = lock_editable_version(instance)
+        if record.counterparty_user_id != request.user.id:
+            raise PermissionDenied(
+                "Only the designated counterparty can approve or reject this transaction."
+            )
+        if record.approval_status != FinanceTransaction.ApprovalStatus.PENDING:
+            raise ValidationError("This transaction is not awaiting approval.")
+        serializer = TransactionDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision_value = serializer.validated_data["decision"]
+        comment = serializer.validated_data["comment"]
+        previous_state = self._safe_audit_snapshot(record)
+
+        record.is_current = False
+        record.save(update_fields=["is_current", "updated_at"])
+
+        next_record = clone_version_row(
+            record,
+            approval_status=decision_value,
+            decision_comment_encrypted=encrypt_text(comment) if comment else "",
+            decided_by=request.user,
+            decided_at=timezone.now(),
+        )
+        next_record.save(force_insert=True)
+
+        TransactionApprovalEvent.objects.create(
+            transaction=next_record,
+            actor=request.user,
+            action=decision_value,
+            comment_encrypted=next_record.decision_comment_encrypted,
+        )
+        FinancialAuditEvent.objects.create(
+            user=request.user,
+            transaction=next_record,
+            action=f"counterparty_{decision_value}",
+            previous_state=previous_state,
+            new_state=self._safe_audit_snapshot(next_record),
+        )
+        return Response(
+            FinanceTransactionSerializer(
+                next_record, context={"request": request}
+            ).data
+        )
+
+    @action(detail=True, methods=["get"], url_path="approval-history")
+    def approval_history(self, request, pk=None):
+        instance = self.get_object()
+        version_ids = FinanceTransaction.objects.filter(
+            record_id=instance.record_id
+        ).values_list("id", flat=True)
+        events = TransactionApprovalEvent.objects.filter(
+            transaction_id__in=version_ids
+        ).select_related("actor")
+        return Response(TransactionApprovalEventSerializer(events, many=True).data)
+
+    @action(detail=False, methods=["get"], url_path="approvals")
+    def approvals(self, request):
+        base = FinanceTransaction.objects.filter(
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        ).select_related("user", "counterparty_user", "decided_by")
+        incoming = base.filter(
+            counterparty_user=request.user,
+            approval_status=FinanceTransaction.ApprovalStatus.PENDING,
+        )
+        outgoing = base.filter(
+            user=request.user,
+            approval_status=FinanceTransaction.ApprovalStatus.PENDING,
+        )
+        recent = base.filter(
+            Q(user=request.user) | Q(counterparty_user=request.user),
+            approval_status__in=[
+                FinanceTransaction.ApprovalStatus.APPROVED,
+                FinanceTransaction.ApprovalStatus.REJECTED,
+            ],
+        ).order_by("-decided_at")[:20]
+        ctx = {"request": request}
+        return Response(
+            {
+                "incoming_pending": FinanceTransactionSerializer(incoming, many=True, context=ctx).data,
+                "outgoing_pending": FinanceTransactionSerializer(outgoing, many=True, context=ctx).data,
+                "recent_decisions": FinanceTransactionSerializer(recent, many=True, context=ctx).data,
+            }
+        )
+
+
+class CounterpartySearchView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        query = (request.query_params.get("q") or "").strip()
+        if len(query) < 2:
+            return Response([])
+        users = (
+            get_user_model()
+            .objects.filter(
+                is_active=True,
+                is_current=True,
+                is_deleted=False,
+            )
+            .exclude(pk=request.user.pk)
+            .filter(
+                Q(username__icontains=query)
+                | Q(first_name__icontains=query)
+                | Q(last_name__icontains=query)
+            )
+            .order_by("username")[:10]
+        )
+        return Response(
+            [
+                {
+                    "username": user.username,
+                    "display_name": user.get_full_name() or user.username,
+                }
+                for user in users
+            ]
         )
 
 
@@ -286,6 +452,7 @@ class MonthlyBudgetViewSet(OwnedAuditedModelViewSet):
                     user__finance_transactions__is_deleted=False,
                     user__finance_transactions__is_active=True,
                     user__finance_transactions__is_current=True,
+                    user__finance_transactions__approval_status__in=COUNTED_APPROVAL_STATUSES,
                     user__finance_transactions__kind=FinanceTransaction.Kind.EXPENSE,
                     user__finance_transactions__category=F("category"),
                     user__finance_transactions__transaction_date__year=F("month__year"),
@@ -303,6 +470,7 @@ class MonthlyBudgetViewSet(OwnedAuditedModelViewSet):
                 is_deleted=False,
                 is_active=True,
                 is_current=True,
+                approval_status__in=COUNTED_APPROVAL_STATUSES,
                 kind=FinanceTransaction.Kind.EXPENSE,
                 category=budget.category,
                 transaction_date__year=budget.month.year,

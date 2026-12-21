@@ -7,6 +7,7 @@ const navigationItems = [
   { label: "My finance", to: "/finance", icon: "◉" },
   { label: "Transactions", to: "/transactions", icon: "₹" },
   { label: "Loans", to: "/loans", icon: "▤" },
+  { label: "Community", to: "/community", icon: "◈" },
   { label: "Groups", to: "/groups", icon: "♙" },
   { label: "Reminders", to: "/reminders", icon: "◷" },
   { label: "Reports", to: "/reports", icon: "▥" },

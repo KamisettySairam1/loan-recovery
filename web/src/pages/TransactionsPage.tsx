@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
-import { FormField, SelectField } from "../components/ui/FormField";
+import { ComboField, FormField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
 import {
   LifecycleFilterControls,
@@ -12,10 +12,12 @@ import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
 import {
   createTransaction,
+  decideTransaction,
   deleteTransaction,
   listTransactions,
   updateTransaction,
 } from "../features/transactions/api";
+import { formatMoney } from "../shared/formatters";
 import {
   transactionCategoryOptions,
   transactionColumns,
@@ -36,6 +38,8 @@ const initialForm: TransactionInput = {
   category: "daily-spending",
   description: "",
   transaction_date: new Date().toISOString().slice(0, 10),
+  counterparty_username: "",
+  initiator_note: "",
 };
 
 const formMetadata = {
@@ -78,6 +82,12 @@ export function TransactionsPage() {
     current: "current",
   });
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [decisionTarget, setDecisionTarget] = useState<{
+    tx: TransactionRecord;
+    decision: "approved" | "rejected";
+  } | null>(null);
+  const [decisionComment, setDecisionComment] = useState("");
+  const [deciding, setDeciding] = useState(false);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -209,7 +219,42 @@ export function TransactionsPage() {
     }
   }
 
+  async function submitDecision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!decisionTarget) return;
+    setDeciding(true);
+    try {
+      const updated = await decideTransaction(
+        decisionTarget.tx.id,
+        { decision: decisionTarget.decision, comment: decisionComment.trim() },
+        csrfToken,
+      );
+      setTransactions((current) =>
+        sortTransactions(replaceVersion(current, decisionTarget.tx, updated)),
+      );
+      showAlert(
+        decisionTarget.decision === "approved"
+          ? "Transaction approved and recorded for both parties."
+          : "Transaction rejected with your comment.",
+      );
+      setDecisionTarget(null);
+      setDecisionComment("");
+    } catch (requestError) {
+      showAlert(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not submit your decision.",
+        "error",
+      );
+    } finally {
+      setDeciding(false);
+    }
+  }
+
   const visibleTransactions = filterLifecycleRecords(transactions, filters);
+  const pendingIncoming = transactions.filter(
+    (item) => item.can_decide && item.is_active && item.is_current && !item.is_deleted,
+  );
 
   return (
     <>
@@ -219,11 +264,62 @@ export function TransactionsPage() {
           <h1>{transactionPage.title}</h1>
           <p className="welcome-copy">{transactionPage.description}</p>
         </div>
-        <button className="primary-button page-action" type="button" onClick={toggleForm}>
-          <span aria-hidden="true">{showForm ? "×" : "+"}</span>
-          {showForm ? transactionPage.closeLabel : transactionPage.createLabel}
-        </button>
+        {!showForm && (
+          <button className="primary-button page-action" type="button" onClick={toggleForm}>
+            <span aria-hidden="true">+</span>
+            {transactionPage.createLabel}
+          </button>
+        )}
       </section>
+
+      {pendingIncoming.length > 0 && (
+        <section className="panel approval-inbox" aria-label="Pending transaction approvals">
+          <div className="panel-heading data-panel-heading">
+            <div>
+              <h2>Pending approvals ({pendingIncoming.length})</h2>
+              <p>Another member recorded a shared transaction with you. Confirm or reject it inside DhanSetu with comments.</p>
+            </div>
+          </div>
+          <div className="approval-cards">
+            {pendingIncoming.map((tx) => (
+              <article className="approval-card" key={tx.id}>
+                <div className="approval-card-header">
+                  <strong>{tx.description}</strong>
+                  <strong>{formatMoney(tx.amount, tx.currency)}</strong>
+                </div>
+                <p className="approval-meta">
+                  From <strong>{tx.owner_display_name ?? tx.owner_username}</strong> · {tx.kind} · {tx.transaction_date}
+                </p>
+                {tx.initiator_note && (
+                  <p className="approval-note">Note: {tx.initiator_note}</p>
+                )}
+                <div className="approval-actions">
+                  <button
+                    className="primary-button"
+                    type="button"
+                    onClick={() => {
+                      setDecisionTarget({ tx, decision: "approved" });
+                      setDecisionComment("");
+                    }}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => {
+                      setDecisionTarget({ tx, decision: "rejected" });
+                      setDecisionComment("");
+                    }}
+                  >
+                    Reject
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
       {showForm && (
@@ -257,11 +353,13 @@ export function TransactionsPage() {
               onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
               required
             />
-            <SelectField
+            <ComboField
               id="transaction-category"
-              label={formMetadata.categoryLabel}
-              options={transactionCategoryOptions}
+              label={`${formMetadata.categoryLabel} (pick or type custom)`}
+              suggestions={transactionCategoryOptions}
               value={form.category}
+              maxLength={64}
+              placeholder="e.g. food, rent, subscriptions, side-hustle…"
               onChange={(category) => setForm((current) => ({ ...current, category }))}
               required
             />
@@ -283,6 +381,32 @@ export function TransactionsPage() {
               onChange={(event) => setForm((current) => ({ ...current, transaction_date: event.target.value }))}
               required
             />
+            {!editingTransaction && (
+              <>
+                <FormField
+                  id="transaction-counterparty"
+                  label="Counterparty username (optional)"
+                  tooltip="Enter another DhanSetu username to require mutual in-app approval with comments before counting in totals."
+                  placeholder="e.g. aarav_sharma"
+                  value={form.counterparty_username ?? ""}
+                  maxLength={150}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, counterparty_username: event.target.value }))
+                  }
+                />
+                <FormField
+                  id="transaction-initiator-note"
+                  label="Note for counterparty (encrypted)"
+                  tooltip="Encrypted at rest; visible only to you and the counterparty."
+                  placeholder="Optional proof or context note"
+                  value={form.initiator_note ?? ""}
+                  maxLength={500}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, initiator_note: event.target.value }))
+                  }
+                />
+              </>
+            )}
           </FormPanel>
         </div>
       )}
@@ -304,33 +428,63 @@ export function TransactionsPage() {
               label: transactionPage.actionsColumnLabel,
               render: (transaction) => (
                 <div className="row-actions">
-                  <LifecycleRowActions
-                    record={transaction}
-                    disabled={updatingId !== null || deletingId !== null}
-                    onToggle={(patch) => void toggleLifecycle(transaction, patch)}
-                  />
-                  {transaction.is_active && transaction.is_current && (
-                    <button
-                      className="row-action-button"
-                      type="button"
-                      aria-label={`${transactionPage.editActionLabel} ${transaction.description}`}
-                      onClick={() => beginEdit(transaction)}
-                      disabled={deletingId !== null || updatingId !== null}
-                    >
-                      {transactionPage.editActionLabel}
-                    </button>
+                  {transaction.can_decide && (
+                    <>
+                      <button
+                        className="row-action-button"
+                        type="button"
+                        onClick={() => {
+                          setDecisionTarget({ tx: transaction, decision: "approved" });
+                          setDecisionComment("");
+                        }}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        className="row-action-button delete"
+                        type="button"
+                        onClick={() => {
+                          setDecisionTarget({ tx: transaction, decision: "rejected" });
+                          setDecisionComment("");
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </>
                   )}
-                  {transaction.is_latest_version &&
-                    (transaction.is_current || !transaction.is_active) && (
-                    <button
-                      className="row-action-button delete"
-                      type="button"
-                      aria-label={`${transactionPage.deleteActionLabel} ${transaction.description}`}
-                      onClick={() => void remove(transaction)}
-                      disabled={deletingId !== null || updatingId !== null}
-                    >
-                      {deletingId === transaction.id ? "Deleting…" : transactionPage.deleteActionLabel}
-                    </button>
+                  {transaction.is_owner !== false && (
+                    <>
+                      <LifecycleRowActions
+                        record={transaction}
+                        disabled={updatingId !== null || deletingId !== null}
+                        onToggle={(patch) => void toggleLifecycle(transaction, patch)}
+                      />
+                      {transaction.is_active &&
+                        transaction.is_current &&
+                        transaction.approval_status !== "approved" && (
+                        <button
+                          className="row-action-button"
+                          type="button"
+                          aria-label={`${transactionPage.editActionLabel} ${transaction.description}`}
+                          onClick={() => beginEdit(transaction)}
+                          disabled={deletingId !== null || updatingId !== null}
+                        >
+                          {transactionPage.editActionLabel}
+                        </button>
+                      )}
+                      {transaction.is_latest_version &&
+                        (transaction.is_current || !transaction.is_active) && (
+                        <button
+                          className="row-action-button delete"
+                          type="button"
+                          aria-label={`${transactionPage.deleteActionLabel} ${transaction.description}`}
+                          onClick={() => void remove(transaction)}
+                          disabled={deletingId !== null || updatingId !== null}
+                        >
+                          {deletingId === transaction.id ? "Deleting…" : transactionPage.deleteActionLabel}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               ),
@@ -338,6 +492,64 @@ export function TransactionsPage() {
           />
         )}
       </section>
+
+      {decisionTarget && (
+        <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-label="Confirm transaction decision">
+          <div className="ds-modal">
+            <div className="ds-modal-header">
+              <h2>
+                {decisionTarget.decision === "approved" ? "Approve transaction" : "Reject transaction"}
+              </h2>
+              <button
+                className="icon-close-button"
+                type="button"
+                onClick={() => setDecisionTarget(null)}
+                aria-label="Close dialog"
+                title="Close"
+              >
+                ×
+              </button>
+            </div>
+            <p className="approval-meta">
+              <strong>{decisionTarget.tx.description}</strong> · {formatMoney(decisionTarget.tx.amount, decisionTarget.tx.currency)} from {decisionTarget.tx.owner_display_name ?? decisionTarget.tx.owner_username}
+            </p>
+            <form className="access-form" onSubmit={(e) => void submitDecision(e)}>
+              <div className="form-field">
+                <label htmlFor="tx-decision-comment">
+                  Comment {decisionTarget.decision === "rejected" ? "(required)" : "(optional)"}
+                </label>
+                <textarea
+                  id="tx-decision-comment"
+                  value={decisionComment}
+                  onChange={(e) => setDecisionComment(e.target.value)}
+                  placeholder={
+                    decisionTarget.decision === "approved"
+                      ? "e.g. Received via UPI, confirmed."
+                      : "Explain why this transaction is being rejected…"
+                  }
+                  maxLength={500}
+                  required={decisionTarget.decision === "rejected"}
+                />
+              </div>
+              <p className="password-guidance">
+                Your comment is encrypted at rest and recorded in the immutable approval history.
+              </p>
+              <div className="form-actions">
+                <button className="secondary-button" type="button" onClick={() => setDecisionTarget(null)}>
+                  Cancel
+                </button>
+                <button className="primary-button" type="submit" disabled={deciding}>
+                  {deciding
+                    ? "Submitting…"
+                    : decisionTarget.decision === "approved"
+                      ? "Confirm approval"
+                      : "Confirm rejection"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }

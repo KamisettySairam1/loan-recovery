@@ -1,7 +1,7 @@
 import type { DataColumn } from "../../components/ui/DataTable";
 import type { SelectOption } from "../../components/ui/FormField";
 import { transactionCategoryOptions } from "../transactions/metadata";
-import { formatMoney } from "../../shared/formatters";
+import { formatMoney, formatOptionLabel } from "../../shared/formatters";
 import type {
   FinancialAsset,
   FinancialGoal,
@@ -63,11 +63,11 @@ export const goalStatusOptions: SelectOption[] = [
 ];
 
 const assetTypeLabel = (value: string) =>
-  assetTypeOptions.find((option) => option.value === value)?.label ?? value;
+  formatOptionLabel(value, assetTypeOptions);
 const liabilityTypeLabel = (value: string) =>
-  liabilityTypeOptions.find((option) => option.value === value)?.label ?? value;
+  formatOptionLabel(value, liabilityTypeOptions);
 const categoryLabel = (value: string) =>
-  transactionCategoryOptions.find((option) => option.value === value)?.label ?? value;
+  formatOptionLabel(value, transactionCategoryOptions);
 
 function formatMonth(value: string) {
   return new Intl.DateTimeFormat("en-IN", {

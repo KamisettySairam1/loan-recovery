@@ -20,30 +20,68 @@
 .budget-progress-cell.over-budget .budget-progress-track > span { background: #c34242; }
 .eyebrow { margin: 0 0 7px; color: #82928a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 h1, h2, p { margin-top: 0; }
-h1 { margin-bottom: 6px; color: #253932; font: 700 25px "Manrope", sans-serif; letter-spacing: -.7px; }
-h2 { color: #35463f; font: 700 14px "Manrope", sans-serif; }
-.welcome-copy { max-width: 580px; margin: 0; color: #77877f; font-size: 13px; line-height: 1.55; }
+h1 { margin-bottom: 5px; color: #253932; font: 700 22px "Manrope", sans-serif; letter-spacing: -.5px; }
+h2 { color: #35463f; font: 700 13.5px "Manrope", sans-serif; }
+.welcome-copy { max-width: 580px; margin: 0; color: #77877f; font-size: 12px; line-height: 1.5; }
 .page-action { flex: 0 0 auto; }
 .primary-button, .secondary-button {
   display: inline-flex;
-  min-height: 42px;
+  min-height: 34px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 0 16px;
+  gap: 7px;
+  padding: 0 13px;
   border: 0;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: background .15s, transform .15s;
+  transition: background .15s, transform .15s, border-color .15s;
 }
-.primary-button { color: #fff; background: #3568c8; box-shadow: 0 3px 8px #3568c820; }
+.primary-button { color: #fff; background: #3568c8; box-shadow: 0 2px 6px #3568c820; }
 .primary-button:hover:not(:disabled) { background: #2857ad; transform: translateY(-1px); }
 .primary-button:disabled { opacity: .65; cursor: wait; }
-.primary-button > span[aria-hidden="true"] { font-size: 18px; font-weight: 400; line-height: 1; }
+.primary-button > span[aria-hidden="true"] { font-size: 15px; font-weight: 500; line-height: 1; }
 .secondary-button { color: #4c5d78; background: #fff; border: 1px solid #dfe4ed; }
 .secondary-button:hover { background: #f2f5fb; }
+.icon-close-button {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  color: #64748b;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.icon-close-button:hover {
+  color: #1f2d42;
+  background: #edf2f8;
+  border-color: #dce4f0;
+}
+.icon-close-button.on-dark {
+  color: #ffffffd9;
+}
+.icon-close-button.on-dark:hover {
+  color: #fff;
+  background: #ffffff24;
+  border-color: #ffffff30;
+}
+body[data-theme="dark"] .icon-close-button {
+  color: #aab6c9;
+}
+body[data-theme="dark"] .icon-close-button:hover {
+  color: #f1f5fb;
+  background: #263650;
+  border-color: #3a4f70;
+}
 .metrics-grid, .report-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .metric-card, .panel, .chart-card { background: #fff; border: 1px solid #e6ece8; border-radius: 10px; box-shadow: 0 2px 6px #24372f05; }
 .metric-card { min-width: 0; min-height: 110px; padding: 17px 18px; }
@@ -199,7 +237,7 @@ body[data-theme="dark"] .money-loader-area .money-loader-label { color: #c4cede;
 
 /* Overview: put the user's overall position first, then explain the monthly movement. */
 .overview-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
-.overview-header h1 { margin-bottom: 7px; font-size: clamp(24px, 2.3vw, 30px); }
+.overview-header h1 { margin-bottom: 5px; font-size: clamp(20px, 2vw, 25px); }
 .overview-actions { display: flex; flex: 0 0 auto; gap: 9px; }
 .overview-net-position { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 1.1fr); gap: 24px; padding: clamp(20px, 3vw, 30px); margin-bottom: 23px; color: #fff; background: linear-gradient(118deg, #193c35 0%, #245448 58%, #356b59 100%); border: 1px solid #295b4b; border-radius: 15px; box-shadow: 0 9px 24px #1c473117; }
 .overview-net-copy { align-self: center; }

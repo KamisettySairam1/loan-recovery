@@ -208,14 +208,16 @@ export function FinanceRecordManager<
           <h2>{title}</h2>
           <p className="welcome-copy">{description}</p>
         </div>
-        <button
-          className="primary-button page-action"
-          type="button"
-          onClick={showForm ? closeForm : openCreateForm}
-        >
-          <span aria-hidden="true">{showForm ? "×" : "+"}</span>
-          {showForm ? personalFinancePage.closeLabel : personalFinancePage.createLabel}
-        </button>
+        {!showForm && (
+          <button
+            className="primary-button page-action"
+            type="button"
+            onClick={openCreateForm}
+          >
+            <span aria-hidden="true">+</span>
+            {personalFinancePage.createLabel}
+          </button>
+        )}
       </section>
 
       {loadError && !loading && (

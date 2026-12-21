@@ -65,3 +65,49 @@ export function SelectField({
     </FormField>
   );
 }
+
+type ComboFieldProps = {
+  id: string;
+  label: string;
+  value: string;
+  suggestions: SelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  tooltip?: string;
+  maxLength?: number;
+  required?: boolean;
+};
+
+/** Generic text input backed by datalist suggestions so users are never restricted to presets. */
+export function ComboField({
+  id,
+  label,
+  value,
+  suggestions,
+  onChange,
+  placeholder,
+  tooltip,
+  maxLength,
+  required,
+}: ComboFieldProps) {
+  const listId = `${id}-suggestions`;
+  return (
+    <FormField id={id} label={label} tooltip={tooltip} required={required}>
+      <input
+        id={id}
+        type="text"
+        list={listId}
+        value={value}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        required={required}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id={listId}>
+        {suggestions.map((option) => (
+          <option value={option.value} key={option.value}>{option.label}</option>
+        ))}
+      </datalist>
+    </FormField>
+  );
+}

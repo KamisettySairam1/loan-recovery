@@ -1,8 +1,10 @@
 import { apiRequest, fetchAllPages } from "../../shared/api";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type {
+  CounterpartyOption,
   FinanceAccountInput,
   FinanceAccountRecord,
+  TransactionApprovalEvent,
   TransactionInput,
   TransactionRecord,
 } from "./types";
@@ -73,4 +75,36 @@ export function createAccount(
     body: input,
     csrfToken,
   });
+}
+
+export function decideTransaction(
+  id: string,
+  payload: { decision: "approved" | "rejected"; comment: string },
+  csrfToken: string,
+): Promise<TransactionRecord> {
+  return apiRequest<TransactionRecord>(`/finance/transactions/${id}/decision/`, {
+    method: "POST",
+    body: payload,
+    csrfToken,
+  });
+}
+
+export function getTransactionApprovalHistory(
+  id: string,
+  signal?: AbortSignal,
+): Promise<TransactionApprovalEvent[]> {
+  return apiRequest<TransactionApprovalEvent[]>(
+    `/finance/transactions/${id}/approval-history/`,
+    { signal },
+  );
+}
+
+export function searchCounterparties(
+  query: string,
+  signal?: AbortSignal,
+): Promise<CounterpartyOption[]> {
+  return apiRequest<CounterpartyOption[]>(
+    `/finance/users/search/?q=${encodeURIComponent(query)}`,
+    { signal },
+  );
 }

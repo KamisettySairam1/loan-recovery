@@ -1,7 +1,7 @@
 import type { DataColumn } from "../../components/ui/DataTable";
 import type { SelectOption } from "../../components/ui/FormField";
 import type { TransactionRecord } from "./types";
-import { formatMoney } from "../../shared/formatters";
+import { formatMoney, formatOptionLabel } from "../../shared/formatters";
 
 export const transactionPage = {
   eyebrow: "MONEY IN AND OUT",
@@ -50,12 +50,35 @@ export const transactionCategoryOptions: SelectOption[] = [
   { value: "other", label: "Other" },
 ];
 
+const approvalLabel: Record<string, string> = {
+  not_required: "Self-recorded",
+  pending_approval: "Pending approval",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
 export const transactionColumns: DataColumn<TransactionRecord>[] = [
   {
     key: "description",
     label: "Description",
     tooltip: "A short note to help you recognize this record.",
-    render: (transaction) => <strong>{transaction.description}</strong>,
+    render: (transaction) => (
+      <>
+        <strong>{transaction.description}</strong>
+        {transaction.counterparty_name && (
+          <span className="tx-counterparty-line">
+            {transaction.is_owner === false
+              ? `From ${transaction.owner_display_name ?? transaction.owner_username}`
+              : `With ${transaction.counterparty_name}`}
+          </span>
+        )}
+        {transaction.decision_comment && (
+          <span className="tx-counterparty-line">
+            Comment: “{transaction.decision_comment}”
+          </span>
+        )}
+      </>
+    ),
   },
   {
     key: "kind",
@@ -67,7 +90,21 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
   {
     key: "category",
     label: "Category",
-    render: (transaction) => transactionCategoryOptions.find((option) => option.value === transaction.category)?.label ?? transaction.category,
+    render: (transaction) => formatOptionLabel(transaction.category, transactionCategoryOptions),
+    priority: "secondary",
+  },
+  {
+    key: "approval",
+    label: "Confirmation",
+    tooltip: "Two-party transactions must be approved or rejected in-app by the counterparty before counting in totals.",
+    render: (transaction) => {
+      const status = transaction.approval_status ?? "not_required";
+      return (
+        <span className={`status-pill status-${status}`}>
+          {approvalLabel[status] ?? status}
+        </span>
+      );
+    },
     priority: "secondary",
   },
   {

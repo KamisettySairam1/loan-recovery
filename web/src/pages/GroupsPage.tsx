@@ -138,9 +138,11 @@ export function GroupsPage() {
           <h1>{groupPage.title}</h1>
           <p className="welcome-copy">{groupPage.description}</p>
         </div>
-        <button className="primary-button page-action" type="button" onClick={() => setShowForm((current) => !current)}>
-          <span aria-hidden="true">+</span> {showForm ? "Close" : groupPage.createLabel}
-        </button>
+        {!showForm && (
+          <button className="primary-button page-action" type="button" onClick={() => setShowForm(true)}>
+            <span aria-hidden="true">+</span> {groupPage.createLabel}
+          </button>
+        )}
       </section>
 
       {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}

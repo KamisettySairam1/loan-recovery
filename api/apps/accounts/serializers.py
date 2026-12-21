@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from .google_auth import compute_profile_completion
 from .security import PAN_PATTERN, encrypt_pan, pan_fingerprint
 
 
@@ -36,6 +37,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     )
     pan_masked = serializers.SerializerMethodField()
     has_pan = serializers.SerializerMethodField()
+    profile_completion = serializers.SerializerMethodField()
 
     class Meta:
         model = get_user_model()
@@ -50,17 +52,30 @@ class ProfileSerializer(serializers.ModelSerializer):
             "pan_number",
             "pan_masked",
             "has_pan",
+            "auth_provider",
+            "avatar_url",
+            "profile_completion",
             "is_active",
             "is_current",
             "is_deleted",
         ]
-        read_only_fields = ["is_active", "is_current", "is_deleted"]
+        read_only_fields = [
+            "auth_provider",
+            "avatar_url",
+            "profile_completion",
+            "is_active",
+            "is_current",
+            "is_deleted",
+        ]
 
     def get_pan_masked(self, user):
         return f"******{user.pan_last_four}" if user.pan_last_four else None
 
     def get_has_pan(self, user):
         return bool(user.pan_encrypted)
+
+    def get_profile_completion(self, user):
+        return compute_profile_completion(user)
 
     def validate_username(self, username):
         user_model = get_user_model()

@@ -1,9 +1,25 @@
 import { apiRequest } from "../../shared/api";
 
+export type ProfileCompletion = {
+  percentage: number;
+  completed_count: number;
+  total_count: number;
+  missing_fields: Array<{ key: string; label: string; weight: number }>;
+  is_complete: boolean;
+};
+
+export type GoogleAuthConfig = {
+  enabled: boolean;
+  client_id: string;
+};
+
 export type AuthenticatedUser = {
   authenticated: true;
   username: string;
   display_name: string;
+  auth_provider?: string;
+  avatar_url?: string;
+  profile_completion?: ProfileCompletion;
 };
 
 export type SessionResponse =
@@ -13,6 +29,34 @@ export type SessionResponse =
 export type Credentials = {
   username: string;
   password: string;
+  replace_oldest?: boolean;
+};
+
+export type TrackedSession = {
+  id: string;
+  device_label: string;
+  browser: string;
+  os_name: string;
+  device_type: "desktop" | "mobile" | "tablet" | "other";
+  ip_masked: string;
+  is_active: boolean;
+  is_current_session: boolean;
+  suspicious_flag: boolean;
+  suspicious_note: string;
+  revoked_reason: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+};
+
+export type ActiveSessionsResponse = {
+  max_devices: number;
+  max_age_days: number;
+  strict_ip: boolean;
+  active_count: number;
+  active_sessions: TrackedSession[];
+  recent_history: TrackedSession[];
 };
 
 export type RegistrationDetails = Credentials & {
@@ -29,9 +73,15 @@ export type UserProfile = {
   monthly_take_home_income: string | null;
   pan_masked: string | null;
   has_pan: boolean;
+  auth_provider?: string;
+  avatar_url?: string;
+  profile_completion?: ProfileCompletion;
 };
 
-export type ProfileChanges = Omit<UserProfile, "pan_masked" | "has_pan"> & {
+export type ProfileChanges = Omit<
+  UserProfile,
+  "pan_masked" | "has_pan" | "auth_provider" | "avatar_url" | "profile_completion"
+> & {
   pan_number?: string;
 };
 
@@ -56,6 +106,45 @@ export function login(
   return apiRequest<AuthenticatedUser>("/auth/login/", {
     method: "POST",
     body: credentials,
+    csrfToken,
+  });
+}
+
+export function fetchGoogleAuthConfig(signal?: AbortSignal): Promise<GoogleAuthConfig> {
+  return apiRequest<GoogleAuthConfig>("/auth/google/config/", { signal });
+}
+
+export function loginWithGoogle(
+  credential: string,
+  csrfToken: string,
+  replaceOldest = false,
+): Promise<AuthenticatedUser> {
+  return apiRequest<AuthenticatedUser>("/auth/google/", {
+    method: "POST",
+    body: { credential, replace_oldest: replaceOldest },
+    csrfToken,
+  });
+}
+
+export function listActiveSessions(signal?: AbortSignal): Promise<ActiveSessionsResponse> {
+  return apiRequest<ActiveSessionsResponse>("/auth/sessions/", { signal });
+}
+
+export function revokeSession(
+  sessionId: string,
+  csrfToken: string,
+): Promise<{ revoked: boolean; signed_out_current: boolean }> {
+  return apiRequest<{ revoked: boolean; signed_out_current: boolean }>(
+    `/auth/sessions/${sessionId}/`,
+    { method: "DELETE", csrfToken },
+  );
+}
+
+export function revokeOtherSessions(
+  csrfToken: string,
+): Promise<{ revoked_count: number }> {
+  return apiRequest<{ revoked_count: number }>("/auth/sessions/revoke-others/", {
+    method: "POST",
     csrfToken,
   });
 }

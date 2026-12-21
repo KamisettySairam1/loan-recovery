@@ -23,6 +23,15 @@ export function FormPanel({
     <section className="panel form-panel">
       <div className="panel-heading form-panel-heading">
         <div><h2>{title}</h2><p>{description}</p></div>
+        <button
+          className="icon-close-button"
+          type="button"
+          onClick={onCancel}
+          aria-label="Close form"
+          title="Close"
+        >
+          ×
+        </button>
       </div>
       <form className="entity-form" onSubmit={onSubmit}>
         {children}

@@ -11,4 +11,7 @@ urlpatterns = [
     path("api/v1/reports/", include("apps.reports.urls")),
     path("api/v1/preferences/", include("apps.preferences.urls")),
     path("api/v1/reminders/", include("apps.reminders.urls")),
+    path("api/v1/marketplace/", include("apps.marketplace.urls")),
+    path("api/v1/communications/", include("apps.communications.urls")),
+    path("api/v1/assistant/", include("apps.assistant.urls")),
 ]

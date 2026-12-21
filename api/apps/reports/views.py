@@ -48,6 +48,10 @@ class FinancialSummaryView(APIView):
             is_deleted=False,
             is_active=True,
             is_current=True,
+            approval_status__in=(
+                FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+                FinanceTransaction.ApprovalStatus.APPROVED,
+            ),
             transaction_date__gte=month_start,
             transaction_date__lte=today,
         )
@@ -70,6 +74,10 @@ class FinancialSummaryView(APIView):
                 is_deleted=False,
                 is_active=True,
                 is_current=True,
+                approval_status__in=(
+                    FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+                    FinanceTransaction.ApprovalStatus.APPROVED,
+                ),
                 transaction_date__gte=six_month_window(today)[0],
                 transaction_date__lte=today,
             )

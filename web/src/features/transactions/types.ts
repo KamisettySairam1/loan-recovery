@@ -9,6 +9,12 @@ export type TransactionKind =
   | "repayment"
   | "savings";
 
+export type TransactionApprovalStatus =
+  | "not_required"
+  | "pending_approval"
+  | "approved"
+  | "rejected";
+
 export type TransactionRecord = LifecycleRecord & {
   id: string;
   kind: TransactionKind;
@@ -17,6 +23,17 @@ export type TransactionRecord = LifecycleRecord & {
   category: string;
   description: string;
   transaction_date: string;
+  owner_username?: string;
+  owner_display_name?: string;
+  counterparty_username_display?: string | null;
+  counterparty_name?: string | null;
+  approval_status?: TransactionApprovalStatus;
+  initiator_note?: string;
+  decision_comment?: string;
+  decided_by_username?: string | null;
+  decided_at?: string | null;
+  can_decide?: boolean;
+  is_owner?: boolean;
   created_at: string;
 };
 
@@ -26,6 +43,22 @@ export type TransactionInput = {
   category: string;
   description: string;
   transaction_date: string;
+  counterparty_username?: string;
+  initiator_note?: string;
+};
+
+export type CounterpartyOption = {
+  username: string;
+  display_name: string;
+};
+
+export type TransactionApprovalEvent = {
+  id: string;
+  actor_username: string;
+  actor_display_name: string;
+  action: "proposed" | "approved" | "rejected" | "commented";
+  comment: string;
+  created_at: string;
 };
 
 export type FinanceAccountRecord = LifecycleRecord & {

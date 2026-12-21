@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { FloatingAiAssistant } from "../../features/assistant/FloatingAiAssistant";
+import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -21,6 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="main-content">
         <TopBar />
         <div className="page-content">
+          <ProfileCompletionBanner />
           {children}
         </div>
         <footer className="app-footer">
@@ -30,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </footer>
       </main>
+      <FloatingAiAssistant />
     </div>
   );
 }

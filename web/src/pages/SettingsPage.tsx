@@ -3,6 +3,7 @@ import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
 import { FormField } from "../components/ui/FormField";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
+import { ActiveSessionsPanel } from "../features/authentication/ActiveSessionsPanel";
 import {
   changePassword,
   getProfile,
@@ -319,6 +320,7 @@ export function SettingsPage() {
           </div>
         </form>
       </section>
+      <ActiveSessionsPanel />
       <section className="panel settings-panel">
         <div className="settings-copy">
           <h2>{page.appearance}</h2>

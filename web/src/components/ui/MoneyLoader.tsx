@@ -71,14 +71,16 @@ export function MoneyLoader({ label, variant = "inline" }: MoneyLoaderProps) {
   }
 
   return (
-    <div className="money-loader-inline" role="status" aria-live="polite" aria-label={label}>
-      <MoneyIllustration />
-      <span className="money-loader-inline-copy">
-        <span className="money-loader-label">{label}</span>
-        <span className="money-loader-track" aria-hidden="true">
-          <span />
+    <div className="money-loader-inline-wrap" aria-busy="true">
+      <div className="money-loader-inline" role="status" aria-live="polite" aria-label={label}>
+        <MoneyIllustration />
+        <span className="money-loader-inline-copy">
+          <span className="money-loader-label">{label}</span>
+          <span className="money-loader-track" aria-hidden="true">
+            <span />
+          </span>
         </span>
-      </span>
+      </div>
     </div>
   );
 }

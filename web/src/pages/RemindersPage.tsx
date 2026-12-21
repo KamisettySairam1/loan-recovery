@@ -8,6 +8,7 @@ import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
+import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import {
   createReminder,
   deleteReminder,
@@ -56,6 +57,7 @@ export function RemindersPage() {
     current: "current",
   });
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [notifyTarget, setNotifyTarget] = useState<ReminderRecord | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -242,6 +244,13 @@ export function RemindersPage() {
                       disabled={updatingId !== null}
                       onToggle={(patch) => void toggleLifecycle(reminder, patch)}
                     />
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => setNotifyTarget(reminder)}
+                    >
+                      Email / WhatsApp
+                    </button>
                     {!isCompleted && reminder.is_active && reminder.is_current && (
                       <button
                         className="secondary-button"
@@ -269,6 +278,19 @@ export function RemindersPage() {
           </ul>
         )}
       </section>
+
+      <SendNotificationModal
+        open={notifyTarget !== null}
+        onClose={() => setNotifyTarget(null)}
+        entityType="reminder"
+        entityId={notifyTarget ? String(notifyTarget.id) : ""}
+        defaultSubject={notifyTarget ? `DhanSetu Reminder: ${notifyTarget.title}` : ""}
+        defaultMessage={
+          notifyTarget
+            ? `Reminder from DhanSetu: ${notifyTarget.title}\nDue: ${formatDueAt(notifyTarget.due_at)}${notifyTarget.notes ? `\nNotes: ${notifyTarget.notes}` : ""}`
+            : ""
+        }
+      />
     </>
   );
 }

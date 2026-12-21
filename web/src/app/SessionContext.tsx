@@ -9,6 +9,7 @@ import {
   fetchCsrfToken,
   fetchSession,
   login as loginRequest,
+  loginWithGoogle as loginWithGoogleRequest,
   logout as logoutRequest,
   register as registerRequest,
   type AuthenticatedUser,
@@ -23,6 +24,7 @@ type SessionContextValue = {
   loading: boolean;
   error: string | null;
   login: (credentials: Credentials) => Promise<void>;
+  loginWithGoogle: (credential: string, replaceOldest?: boolean) => Promise<void>;
   register: (details: RegistrationDetails) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -97,6 +99,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await authenticate((token) => loginRequest(credentials, token));
   }
 
+  async function loginWithGoogle(credential: string, replaceOldest = false) {
+    await authenticate((token) => loginWithGoogleRequest(credential, token, replaceOldest));
+  }
+
   async function register(details: RegistrationDetails) {
     await authenticate((token) => registerRequest(details, token));
   }
@@ -110,7 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider
-      value={{ user, csrfToken, loading, error, login, register, logout, refresh }}
+      value={{ user, csrfToken, loading, error, login, loginWithGoogle, register, logout, refresh }}
     >
       {children}
     </SessionContext.Provider>

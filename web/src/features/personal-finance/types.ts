@@ -1,14 +1,6 @@
 import type { LifecycleRecord } from "../../shared/lifecycle";
 
-export type AssetType =
-  | "cash"
-  | "bank"
-  | "fixed_deposit"
-  | "stocks"
-  | "mutual_funds"
-  | "gold"
-  | "property"
-  | "other";
+export type AssetType = string;
 
 export type FinancialAsset = LifecycleRecord & {
   id: string;
@@ -30,12 +22,7 @@ export type FinancialAssetInput = {
   description: string;
 };
 
-export type LiabilityType =
-  | "home_loan"
-  | "personal_loan"
-  | "credit_card"
-  | "borrowed"
-  | "other";
+export type LiabilityType = string;
 
 export type FinancialLiability = LifecycleRecord & {
   id: string;

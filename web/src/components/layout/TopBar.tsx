@@ -8,6 +8,7 @@ const pageTitles: Record<string, string> = {
   "/finance": "My finance",
   "/transactions": "Transactions",
   "/loans": "Loans",
+  "/community": "Community",
   "/groups": "Groups",
   "/reminders": "Reminders",
   "/reports": "Reports",

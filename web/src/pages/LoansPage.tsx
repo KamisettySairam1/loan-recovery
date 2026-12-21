@@ -10,6 +10,8 @@ import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useSession } from "../app/SessionContext";
+import { SendNotificationModal } from "../features/communications/SendNotificationModal";
+import { formatMoney } from "../shared/formatters";
 import { createLoan, deleteLoan, listLoans, updateLoan } from "../features/loans/api";
 import { loanColumns, loanDirectionOptions, loanPage } from "../features/loans/metadata";
 import type { LoanDirection, LoanInput, LoanRecord } from "../features/loans/types";
@@ -55,6 +57,7 @@ export function LoansPage() {
   });
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [notifyLoan, setNotifyLoan] = useState<LoanRecord | null>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -134,9 +137,11 @@ export function LoansPage() {
           <h1>{loanPage.title}</h1>
           <p className="welcome-copy">{loanPage.description}</p>
         </div>
-        <button className="primary-button page-action" type="button" onClick={() => setShowForm((current) => !current)}>
-          <span aria-hidden="true">+</span> {showForm ? "Close" : loanPage.createLabel}
-        </button>
+        {!showForm && (
+          <button className="primary-button page-action" type="button" onClick={() => setShowForm(true)}>
+            <span aria-hidden="true">+</span> {loanPage.createLabel}
+          </button>
+        )}
       </section>
 
       {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
@@ -209,6 +214,13 @@ export function LoansPage() {
               label: "Actions",
               render: (loan) => (
                 <div className="row-actions">
+                  <button
+                    className="row-action-button"
+                    type="button"
+                    onClick={() => setNotifyLoan(loan)}
+                  >
+                    Remind
+                  </button>
                   <LifecycleRowActions
                     record={loan}
                     disabled={updatingId !== null || deletingId !== null}
@@ -230,6 +242,19 @@ export function LoansPage() {
           />
         )}
       </section>
+
+      <SendNotificationModal
+        open={notifyLoan !== null}
+        onClose={() => setNotifyLoan(null)}
+        entityType="loan"
+        entityId={notifyLoan?.id ?? ""}
+        defaultSubject={notifyLoan ? `DhanSetu Loan Reminder (${notifyLoan.reference})` : ""}
+        defaultMessage={
+          notifyLoan
+            ? `Hello ${notifyLoan.counterparty_name}, this is a gentle reminder regarding loan ${notifyLoan.reference} for ${formatMoney(notifyLoan.outstanding, notifyLoan.currency)} due on ${notifyLoan.due_date}.`
+            : ""
+        }
+      />
     </>
   );
 }

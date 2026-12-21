@@ -1,45 +1,80 @@
 # UI calculation guide
 
-This note explains the numbers and progress indicators shown in DhanSetu. It is intended as a plain-language reference, not financial or tax advice.
+This note explains the numbers, scores, and progress indicators shown in DhanSetu. It is intended as a plain-language reference, not financial, legal, or tax advice.
 
 ## Shared rules
 
-- Reports include business records that are active, current, and not deleted.
-- Monetary totals use exact decimal amounts. The current API uses INR by default and does not convert currencies.
-- Historical, disabled, or deleted versions are not included in the live totals.
+- Reports include business records that are active (`active_flag=true`), current (`current_flag=true`), and not deleted (`delete_flag=false`).
+- **Two-party confirmation rule:** Transaction totals (Overview, Reports, AI snapshots, and Budget `actual_spending`) include **only** transactions with `approval_status` in `("not_required", "approved")`. Transactions that are `pending_approval` or `rejected` are excluded until confirmed.
+- Monetary totals use exact Python `Decimal` / PostgreSQL `NUMERIC(14,2)` values (and `BigInt` paise math in frontend progress bars). The current API uses INR (`₹`) by default and does not convert currencies.
+- Historical, disabled, or deleted versions are excluded from live totals.
+- Date-window checks in the summary API and AI snapshot use `timezone.localdate()` (server configured timezone, currently `UTC`).
 - Cash-flow and savings calculations include transaction kinds `income` and `expense` only; transfers, savings entries, lending, borrowing, and repayments are not counted as either.
 
 ## Overview and Reports
 
-Both pages use the financial summary API. The Overview shows profile income separately from transaction totals; Reports focuses on recorded activity and balances.
+Both pages use `/api/v1/reports/summary/`. The Overview shows profile income separately from transaction totals; Reports focuses on recorded activity and balances.
 
 | Page | UI value | Calculation | Data used |
-| --- | --- | --- |
-| Overview & Reports | Income this month | Sum of income transactions dated from the first of this month through today | Active, current, non-deleted transactions of kind `income` |
-| Overview & Reports | Expenses this month | Sum of expense transactions over the same date range | Active, current, non-deleted transactions of kind `expense` |
-| Overview & Reports | Cash flow / Net cash flow this month | Income this month − expenses this month | The transaction totals above |
-| Overview | Savings rate | `(income − expenses) ÷ income × 100` | Shown as `0.00%` when recorded income is zero; otherwise rounded to two decimal places |
+| --- | --- | --- | --- |
+| Overview & Reports | Income this month | Sum of income transactions dated from the first of this month through today | Active, current, non-deleted, counted (`not_required`/`approved`) transactions of kind `income` |
+| Overview & Reports | Expenses this month | Sum of expense transactions over the same date range | Active, current, non-deleted, counted transactions of kind `expense` |
+| Overview & Reports | Cash flow / Net cash flow this month | `income − expenses` | The transaction totals above |
+| Overview | Savings rate | `(income − expenses) ÷ income × 100` | `0.00%` when recorded income is zero; otherwise quantized to 2 decimal places |
 | Overview | Annual gross income | Displayed as entered in Account preferences | User-reported annual gross income; not inferred from transactions |
 | Overview | Monthly take-home pay | Displayed as entered in Account preferences | User-reported monthly amount after deductions |
-| Overview | Estimated take-home remaining | Monthly take-home pay − expenses recorded this month | Not shown as a number when monthly take-home pay has not been entered; does not add transaction income again |
-| Overview | Category spending chart | Sum of this month’s expense transactions per category | Same active/current/non-deleted date range; categories are ordered by amount. Each bar width is that category’s amount divided by the largest category amount, expressed as a percentage |
-| Overview & Reports | Six-month cash-flow chart | Monthly income and expense totals for the current month and preceding five months | Active/current/non-deleted transactions dated through today |
+| Overview | Estimated take-home remaining | `monthly_take_home_income − expenses` | `null` (not shown as a number) when take-home pay is not set; does not add transaction income again |
+| Overview | Category spending chart | Sum of this month’s expense transactions per category | Same date range and counted filter; ordered descending by amount. Bar width = `category ÷ largest_category × 100%` |
+| Overview & Reports | Six-month cash-flow chart | Monthly income and expense totals for current month and preceding five months | Active, current, non-deleted, counted transactions dated through today |
 | Overview & Reports | Account balances | Sum of tracked account balances | Active, current, non-deleted accounts |
 | Overview | Recorded assets | Sum of recorded asset values | Active, current, non-deleted assets |
 | Overview | Recorded liabilities | Sum of outstanding liability amounts | Active, current, non-deleted liabilities |
 | Overview & Reports | Money lent / borrowed | Sum of outstanding loan amounts for each direction | Active, current, non-deleted loans |
-| Overview | Tracked net position | Account balances + recorded assets + money lent − money borrowed − recorded liabilities | Uses the totals listed above; excludes unrecorded assets, debts, and future income |
+| Overview | Tracked net position | `account_balances + assets + money_lent − money_borrowed − liabilities` | Uses the totals listed above; excludes unrecorded assets, debts, and future income |
 
 ## My finance
 
 | UI value | Calculation |
 | --- | --- |
-| Budget actual spending | Sum of active, current, non-deleted expense transactions with the same category and calendar month as the budget |
-| Budget progress bar | `actual spending ÷ monthly limit × 100`, capped visually at 100%; the displayed spent amount is not capped |
-| Over-budget state | Actual spending is greater than the monthly limit |
-| Savings-goal progress | `saved so far ÷ target amount × 100`, capped at 100% and displayed as a whole percent (fractional percent is truncated) |
+| Budget actual spending | Sum of active, current, non-deleted, counted (`not_required`/`approved`) `expense` transactions with the exact same `category` slug and calendar `(year, month)` as the budget |
+| Budget progress bar | `actual_spending ÷ limit_amount × 100`, truncated integer via `BigInt` paise math and capped visually at `100%`; the displayed spent amount is not capped |
+| Over-budget state | `actual_spending > limit_amount` |
+| Savings-goal progress | `current_amount ÷ target_amount × 100`, truncated integer via `BigInt` paise math and capped at `100%` |
 
-Budget matching uses the transaction category and calendar month. It includes matching transactions anywhere in that month, including future-dated entries. Use the same category on the budget and its transactions for the comparison to work.
+Budget matching uses exact case-sensitive `category` slug equality and calendar month. It includes matching counted transactions anywhere in that month, **including future-dated entries** (unlike the Overview monthly pulse, which stops at `today`).
+
+## Profile completion progress
+
+Computed server-side in `api/apps/accounts/google_auth.py` (`compute_profile_completion`) and exposed in both `/api/v1/auth/session/` and `/api/v1/auth/profile/`:
+
+| Field | Weight | Completion rule |
+| --- | --- | --- |
+| First name | `15%` | Non-empty trimmed string |
+| Last name | `10%` | Non-empty trimmed string |
+| Email address | `15%` | Non-empty trimmed string |
+| Mobile number | `15%` | Non-empty trimmed string |
+| Annual gross income | `15%` | Value is not `null` |
+| Monthly take-home pay | `15%` | Value is not `null` |
+| PAN verification | `15%` | `pan_encrypted` is non-empty |
+
+Total = **100%**. `is_complete` is `true` only when `percentage === 100`.
+
+## Floating AI Assistant — Monitoring Score & Interest Estimates
+
+Implemented in `api/apps/assistant/services.py`:
+
+- **Financial Health Score (0–100):**
+  - Starts at base `70`.
+  - `+15` if `savings_rate >= 20%`; `-12` if `savings_rate < 0%`.
+  - `+10` if recorded active assets span `3` or more distinct `asset_type` categories.
+  - `-10` if one or more active loans are past `due_date` with `outstanding > 0` and status not `settled`.
+  - `-8` for each active current-month budget where `actual_spending > limit_amount`.
+  - Clamped to `[0, 100]`.
+- **Budget monitoring alerts:** Triggered when current-month spending reaches `>= 80%` of `limit_amount` (`info` for 80–100%, `danger` when `> 100%`).
+- **Quick interest calculator (in chat Q&A):**
+  - Simple interest: `P × R × T ÷ 100` (exact `Decimal`, rounded to 2 decimal places).
+  - Annual compound total (when `T` is a whole number `<= 50`): `P × (1 + R ÷ 100)^T`.
+  - Estimates exclude taxes, fees, and repayment timing differences.
 
 ## Groups
 
@@ -50,17 +85,17 @@ Budget matching uses the transaction category and calendar month. It includes ma
 
 ## Reminders
 
-- **Due** counts current, active reminders that are open and whose due time has passed.
-- **Upcoming** counts current, active reminders that are open and whose due time is in the future.
-- **Completed** is the number of current, active reminders minus due and upcoming reminders.
-- An open reminder’s list badge is overdue when its due time has passed; otherwise it is upcoming.
+- **Due / Overdue:** current, active reminders with `status = "open"` and `due_at <= now` (refreshed every 30 seconds in the UI).
+- **Upcoming:** current, active reminders with `status = "open"` and `due_at > now`.
+- **Completed:** total current, active reminders minus due and upcoming reminders.
 
 ## Values that are entered, not calculated
 
-Transaction amounts, account balances, asset values, liability amounts, budget limits, goal targets, and profile income are stored values supplied or edited by the user. A new loan’s outstanding amount starts at its principal; repayment allocation is not implemented, so outstanding balances are not automatically reduced. DhanSetu does not infer or update these values from other records.
+Transaction amounts, account balances, asset values, liability amounts, budget limits, goal targets, profile income, and community post terms (amount, interest rate, tenure, expected return) are user-supplied values. A new loan’s outstanding amount initializes to its principal; repayment allocation is not yet automated.
 
 ## Limitations
 
-- Take-home remaining compares the profile amount with expenses recorded so far this calendar month. It is an estimate, not a forecast, and does not include spending that has not been recorded.
-- Cash flow and savings rate use recorded transaction income. Take-home remaining uses the profile’s monthly take-home amount instead, so the two measures have different inputs.
-- No exchange-rate conversion is applied. Comparisons are meaningful when the included amounts use the same currency.
+- Take-home remaining compares profile take-home pay with recorded expenses through today. It is a snapshot, not a forecast.
+- Cash flow and savings rate use recorded transaction income; take-home remaining uses profile monthly take-home pay.
+- No currency exchange-rate conversion is applied.
+- Community posts are peer-to-peer informational listings and do not represent regulated lending, escrow, or guaranteed returns.
