@@ -1,25 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getApiBaseUrl } from "../../shared/apiBaseUrl";
 import { useModalScrollLock } from "./useModalScrollLock";
 
-const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes
+const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes while tab is active
 const SEEN_TS_KEY = "dhansetu-seen-build-ts";
-const SEEN_COMMIT_KEY = "dhansetu-seen-build-commit";
 
 type VersionPayload = {
   timestamp?: number;
-  buildId?: string;
-  commit?: string;
   builtAt?: string;
 };
 
-function getMetaContent(name: string): string {
-  const meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
-  return meta?.content?.trim() ?? "";
-}
-
 function getRunningBuildTimestamp(): number | null {
-  const raw = getMetaContent("app-build-timestamp");
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="app-build-timestamp"]');
+  const raw = meta?.content?.trim();
   if (!raw) return null;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -38,23 +30,7 @@ function setSeenTimestamp(ts: number) {
   try {
     window.sessionStorage.setItem(SEEN_TS_KEY, String(ts));
   } catch {
-    // Ignore storage errors
-  }
-}
-
-function getSeenCommit(): string {
-  try {
-    return window.sessionStorage.getItem(SEEN_COMMIT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function setSeenCommit(commit: string) {
-  try {
-    window.sessionStorage.setItem(SEEN_COMMIT_KEY, commit);
-  } catch {
-    // Ignore storage errors
+    // Ignore storage errors in private/restricted browsers
   }
 }
 
@@ -70,17 +46,23 @@ function extractTimestamp(payload: VersionPayload): number | null {
 }
 
 /**
- * Dual-source deployment detector immune to CloudFront static JSON caching:
- * 1. Checks /version.json (13-digit Unix epoch ms timestamp).
- * 2. Also checks un-cached API /features/version/ (Render's live RENDER_GIT_COMMIT
- *    + optional DB brand.config.app_version_ts) with Cache-Control: no-store.
+ * Single-source deployment detector using 13-digit Unix epoch ms timestamps.
  *
- * Polls on load, every 2 minutes, on tab visibilitychange, and on window focus.
- * Shows a centered popup modal with "Continue" and "Refresh". Clicking outside
- * the modal (or pressing Escape / x) acts as "Continue".
+ * Truth table (comparing server /version.json against <meta name="app-build-timestamp">):
+ * - latestTs <= currentTs : up to date or older CDN node -> sync seenTs, stay silent
+ * - latestTs <= seenTs    : already prompted / refreshed for this deploy -> stay silent
+ * - latestTs > currentTs && latestTs > seenTs : new deploy live!
+ *     -> set seenTs = latestTs immediately, show centered popup modal
+ *
+ * Polling rules:
+ * - Runs ONLY while document.visibilityState === "visible" (zero polling on inactive tabs)
+ * - Checks every 2 minutes while active
+ * - Checks immediately once when returning to the tab (visibilitychange) or window focus
+ * - Never fires abruptly on the initial page load right after user pressed Refresh
+ * - Throttled (2s) with an in-flight lock so tab switches trigger at most 1 request
  */
 export function UpdatePrompt() {
-  const [popupVersion, setPopupVersion] = useState<string | null>(null);
+  const [popupTs, setPopupTs] = useState<number | null>(null);
   const lastCheckAtRef = useRef(0);
   const checkingRef = useRef(false);
 
@@ -93,73 +75,59 @@ export function UpdatePrompt() {
     }
   }, []);
 
-  const checkForUpdate = useCallback(async (force = false) => {
-    const now = Date.now();
+  const checkForUpdate = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
     if (checkingRef.current) return;
-    if (!force && now - lastCheckAtRef.current < 1500) return;
+
+    const now = Date.now();
+    if (now - lastCheckAtRef.current < 2000) return;
+
+    const currentTs = getRunningBuildTimestamp();
+    if (!currentTs) return;
+
     lastCheckAtRef.current = now;
     checkingRef.current = true;
 
-    const currentTs = getRunningBuildTimestamp();
-    const currentCommit = getMetaContent("app-build-commit");
-    if (!currentTs && !currentCommit) {
-      checkingRef.current = false;
-      return;
-    }
-
-    const seenTs = getSeenTimestamp();
-    const seenCommit = getSeenCommit();
-
     try {
-      // 1. Check frontend /version.json (strict 13-digit epoch ms comparison)
-      try {
-        const response = await fetch(`/version.json?t=${Date.now()}`, {
-          cache: "no-store",
-        });
-        if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) {
-          const data = (await response.json()) as VersionPayload;
-          const latestTs = extractTimestamp(data);
-          if (latestTs && currentTs) {
-            if (latestTs <= currentTs) {
-              if (currentTs > seenTs) setSeenTimestamp(currentTs);
-            } else if (latestTs > seenTs) {
-              setSeenTimestamp(latestTs);
-              if (data.commit) setSeenCommit(data.commit);
-              setPopupVersion(String(latestTs));
-              return;
-            }
-          }
-        }
-      } catch {
-        // Fall through to un-cached API check below.
+      const response = await fetch(`/version.json?t=${now}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      if (!(response.headers.get("content-type") ?? "").includes("json")) return;
+
+      const data = (await response.json()) as VersionPayload;
+      const latestTs = extractTimestamp(data);
+      if (!latestTs) return;
+
+      const seenTs = getSeenTimestamp();
+
+      // Up to date (or stale edge response older than current tab): stay silent.
+      if (latestTs <= currentTs) {
+        if (currentTs > seenTs) setSeenTimestamp(currentTs);
+        return;
       }
 
-      // 2. Check un-cached API endpoint (bypasses Amplify CloudFront cache!)
-      if (currentCommit) {
-        try {
-          const apiBase = getApiBaseUrl();
-          const apiRes = await fetch(`${apiBase}/features/version/?t=${Date.now()}`, {
-            cache: "no-store",
-          });
-          if (apiRes.ok && (apiRes.headers.get("content-type") ?? "").includes("json")) {
-            const apiData = (await apiRes.json()) as VersionPayload;
-            const latestCommit = apiData.commit?.trim() ?? "";
-            if (latestCommit && latestCommit !== currentCommit && latestCommit !== seenCommit) {
-              setSeenCommit(latestCommit);
-              setPopupVersion(latestCommit);
-            }
-          }
-        } catch {
-          // Ignore transient network errors silently.
-        }
+      // Already prompted/refreshed for this exact deployment timestamp: stay silent.
+      if (latestTs <= seenTs) {
+        return;
       }
+
+      // New deployment detected: mark seen immediately so future checks won't repeat.
+      setSeenTimestamp(latestTs);
+      setPopupTs(latestTs);
+    } catch {
+      // Ignore transient network errors silently.
     } finally {
       checkingRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    void checkForUpdate(true);
+    // Sync seen baseline to the running build on mount (do NOT pop up right after load/F5).
+    const currentTs = getRunningBuildTimestamp();
+    if (currentTs && currentTs > getSeenTimestamp()) {
+      setSeenTimestamp(currentTs);
+    }
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -167,39 +135,35 @@ export function UpdatePrompt() {
       }
     }, CHECK_INTERVAL_MS);
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void checkForUpdate();
-      }
-    };
-    const handleFocus = () => {
+    const handleReturnToTab = () => {
       if (document.visibilityState === "visible") {
         void checkForUpdate();
       }
     };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleReturnToTab);
+    window.addEventListener("focus", handleReturnToTab);
 
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleReturnToTab);
+      window.removeEventListener("focus", handleReturnToTab);
     };
   }, [checkForUpdate]);
 
-  const isOpen = popupVersion !== null;
+  const isOpen = popupTs !== null;
 
   const handleContinue = useCallback(() => {
-    setPopupVersion(null);
+    setPopupTs(null);
   }, []);
 
   const handleRefresh = useCallback(() => {
-    const token = popupVersion ?? String(Date.now());
+    const token = popupTs ? String(popupTs) : String(Date.now());
+    if (popupTs) setSeenTimestamp(popupTs);
     const url = new URL(window.location.href);
     url.searchParams.set("_v", token);
     window.location.replace(url.toString());
-  }, [popupVersion]);
+  }, [popupTs]);
 
   useModalScrollLock(isOpen, handleContinue);
 
@@ -215,6 +179,7 @@ export function UpdatePrompt() {
       aria-labelledby="update-prompt-title"
       aria-describedby="update-prompt-desc"
       onClick={(event) => {
+        // Clicking outside the popup card acts as Continue.
         if (event.target === event.currentTarget) {
           handleContinue();
         }

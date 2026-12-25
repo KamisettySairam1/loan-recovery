@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,26 +24,9 @@ const SPA_ROUTES = [
   "settings",
 ];
 
-function getGitCommit() {
-  const fromEnv =
-    process.env.AWS_COMMIT_ID ||
-    process.env.GITHUB_SHA ||
-    process.env.RENDER_GIT_COMMIT ||
-    process.env.VERCEL_GIT_COMMIT_SHA ||
-    "";
-  if (fromEnv.trim()) return fromEnv.trim();
-  try {
-    return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] })
-      .toString("utf-8")
-      .trim();
-  } catch {
-    return "";
-  }
-}
-
 function upsertMeta(html, name, content) {
   const tag = `<meta name="${name}" content="${content}" />`;
-  const re = new RegExp(`<meta\\s+name="${name}"\\s+content="[^"]*"\\s*/?>`);
+  const re = new RegExp(`<meta\\s+name="${name}"\\s+content="[^"]*"\\s*\\/?>`);
   return re.test(html) ? html.replace(re, tag) : html.replace("</head>", `    ${tag}\n  </head>`);
 }
 
@@ -57,22 +39,18 @@ const timestamp = Date.now(); // 13-digit Unix epoch ms
 const builtAt = new Date(timestamp).toISOString();
 const shortHash = crypto.randomBytes(4).toString("hex");
 const buildId = `${timestamp}-${shortHash}`;
-const commit = getGitCommit();
 
 let html = fs.readFileSync(indexFile, "utf-8");
 html = upsertMeta(html, "app-build-timestamp", String(timestamp));
 html = upsertMeta(html, "app-build-id", buildId);
-if (commit) {
-  html = upsertMeta(html, "app-build-commit", commit);
-}
 
 // Update root dist/index.html
 fs.writeFileSync(indexFile, html, "utf-8");
 
-// Emit dist/version.json for runtime deployment detection
+// Emit dist/version.json atomically with the exact same 13-digit epoch timestamp
 fs.writeFileSync(
   path.join(distDir, "version.json"),
-  JSON.stringify({ timestamp, buildId, commit, builtAt }, null, 2) + "\n",
+  JSON.stringify({ timestamp, buildId, builtAt }, null, 2) + "\n",
   "utf-8",
 );
 
@@ -84,6 +62,4 @@ for (const route of SPA_ROUTES) {
 }
 fs.writeFileSync(path.join(distDir, "404.html"), html, "utf-8");
 
-console.log(
-  `Generated version.json (timestamp=${timestamp}, commit=${commit.slice(0, 8) || "none"}), 14 SPA route files, and 404.html`,
-);
+console.log(`Generated version.json (timestamp=${timestamp}), 14 SPA route files, and 404.html`);
