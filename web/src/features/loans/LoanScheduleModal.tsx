@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { MoneyLoader } from "../../components/ui/MoneyLoader";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
 import { formatMoney } from "../../shared/formatters";
@@ -54,7 +55,7 @@ export function LoanScheduleModal({
   const categoryLabel =
     loanCategoryOptions.find((o) => o.value === loan.loan_category)?.label ?? "Loan";
 
-  return (
+  return createPortal(
     <div
       className="ds-modal-backdrop"
       role="dialog"
@@ -260,6 +261,7 @@ export function LoanScheduleModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

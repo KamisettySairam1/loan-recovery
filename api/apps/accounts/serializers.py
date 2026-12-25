@@ -58,6 +58,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         write_only=True,
     )
     address_preview = serializers.SerializerMethodField()
+    has_password = serializers.SerializerMethodField()
     profile_completion = serializers.SerializerMethodField()
 
     class Meta:
@@ -85,6 +86,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "kyc_status",
             "digilocker_verified",
             "auth_provider",
+            "has_password",
             "avatar_url",
             "profile_completion",
             "is_active",
@@ -100,6 +102,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "kyc_status",
             "digilocker_verified",
             "auth_provider",
+            "has_password",
             "avatar_url",
             "profile_completion",
             "is_active",
@@ -133,6 +136,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             return text if len(text) <= 80 else f"{text[:77]}…"
         except Exception:
             return "Saved (encrypted)"
+
+    def get_has_password(self, user):
+        return bool(user.has_usable_password())
 
     def get_profile_completion(self, user):
         return compute_profile_completion(user)
@@ -210,13 +216,27 @@ class ProfileSerializer(serializers.ModelSerializer):
 
 
 class PasswordChangeSerializer(serializers.Serializer):
-    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+    )
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
-    def validate_current_password(self, password):
-        if not self.context["request"].user.check_password(password):
-            raise serializers.ValidationError("Your current password is incorrect.")
-        return password
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if user.has_usable_password():
+            current = attrs.get("current_password") or ""
+            if not current:
+                raise serializers.ValidationError(
+                    {"current_password": ["Your current password is required."]}
+                )
+            if not user.check_password(current):
+                raise serializers.ValidationError(
+                    {"current_password": ["Your current password is incorrect."]}
+                )
+        return attrs
 
     def validate_new_password(self, password):
         try:
@@ -230,8 +250,14 @@ class PasswordChangeSerializer(serializers.Serializer):
 
     def save(self, **kwargs):
         user = self.context["request"].user
+        was_passwordless = not user.has_usable_password()
         user.set_password(self.validated_data["new_password"])
-        user.save(update_fields=["password"])
+        update_fields = ["password"]
+        if was_passwordless and getattr(user, "auth_provider", "") == "google":
+            user.auth_provider = "both"
+            update_fields.append("auth_provider")
+        user.save(update_fields=update_fields)
+        self.was_passwordless = was_passwordless
         return user
 
 

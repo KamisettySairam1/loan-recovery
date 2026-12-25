@@ -100,7 +100,10 @@ export function SettingsPage() {
         panNumber.trim() !== ""),
   );
 
-  const isPasswordReady = Boolean(currentPassword && newPassword && confirmPassword);
+  const hasExistingPassword = profile?.has_password !== false;
+  const isPasswordReady = Boolean(
+    (hasExistingPassword ? currentPassword : true) && newPassword && confirmPassword,
+  );
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -146,14 +149,28 @@ export function SettingsPage() {
     }
     setPasswordSaving(true);
     try {
-      await changePassword(
-        { current_password: currentPassword, new_password: newPassword },
+      const result = await changePassword(
+        hasExistingPassword
+          ? { current_password: currentPassword, new_password: newPassword }
+          : { new_password: newPassword },
         csrfToken,
       );
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      showAlert("Your password was updated.", "success");
+      if (!hasExistingPassword) {
+        setProfile((current) =>
+          current
+            ? { ...current, has_password: true, auth_provider: result.auth_provider ?? "both" }
+            : current,
+        );
+        setSavedProfile((current) =>
+          current
+            ? { ...current, has_password: true, auth_provider: result.auth_provider ?? "both" }
+            : current,
+        );
+      }
+      showAlert(result.detail || (hasExistingPassword ? "Your password was updated." : "Your password was set."), "success");
     } catch (requestError) {
       const msg = requestError instanceof Error ? requestError.message : "Password could not be changed.";
       setPasswordError(msg);
@@ -301,19 +318,28 @@ export function SettingsPage() {
       </section>
       <section className="panel form-panel account-password-panel">
         <div className="panel-heading form-panel-heading">
-          <div><h2>{page.password}</h2><p>{page.passwordDescription}</p></div>
+          <div>
+            <h2>{hasExistingPassword ? page.password : "Set a password"}</h2>
+            <p>
+              {hasExistingPassword
+                ? page.passwordDescription
+                : "Your account currently uses Google sign-in. Add a password so you can also sign in with your username or email."}
+            </p>
+          </div>
         </div>
         {passwordError && <div className="inline-alert" role="alert">{passwordError}</div>}
         <form className="entity-form" onSubmit={(event) => void savePassword(event)}>
-          <FormField
-            id="current-password"
-            label="Current password"
-            type="password"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            required
-          />
+          {hasExistingPassword && (
+            <FormField
+              id="current-password"
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+            />
+          )}
           <FormField
             id="new-password"
             label="New password"
@@ -340,7 +366,13 @@ export function SettingsPage() {
               type="submit"
               disabled={!isPasswordReady || passwordSaving}
             >
-              {passwordSaving ? "Updating…" : page.savePassword}
+              {passwordSaving
+                ? hasExistingPassword
+                  ? "Updating…"
+                  : "Setting…"
+                : hasExistingPassword
+                  ? page.savePassword
+                  : "Set password"}
             </button>
           </div>
         </form>
