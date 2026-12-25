@@ -14,28 +14,25 @@ function getRunningBuildId(): string | null {
 }
 
 /**
- * Checks /version.json every 2 minutes and whenever the browser tab becomes visible.
- * When a newer deployment buildId is detected, shows a non-blocking banner letting
- * the user either refresh immediately or continue without reloading.
+ * Checks /version.json on load, every 2 minutes, on tab visibility change,
+ * and on window focus. When a newer deployment buildId is detected, shows a
+ * clear, non-blocking floating card so the user can refresh or continue.
  */
 export function UpdatePrompt() {
   const [availableBuildId, setAvailableBuildId] = useState<string | null>(null);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
 
   const checkForUpdate = useCallback(async () => {
-    if (import.meta.env.DEV) return;
     const currentBuildId = getRunningBuildId();
     if (!currentBuildId) return;
 
     try {
       const response = await fetch(`/version.json?t=${Date.now()}`, {
         cache: "no-store",
-        headers: {
-          "Cache-Control": "no-cache",
-          Pragma: "no-cache",
-        },
       });
       if (!response.ok) return;
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!contentType.includes("json")) return;
       const data = (await response.json()) as VersionPayload;
       const latestBuildId = data?.buildId?.trim();
       if (latestBuildId && latestBuildId !== currentBuildId) {
@@ -47,8 +44,6 @@ export function UpdatePrompt() {
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.DEV) return;
-
     void checkForUpdate();
     const timer = window.setInterval(() => {
       void checkForUpdate();
@@ -59,11 +54,17 @@ export function UpdatePrompt() {
         void checkForUpdate();
       }
     };
+    const handleFocus = () => {
+      void checkForUpdate();
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
     };
   }, [checkForUpdate]);
 
@@ -75,12 +76,15 @@ export function UpdatePrompt() {
     <aside
       className="update-prompt"
       role="alert"
-      aria-live="polite"
+      aria-live="assertive"
       aria-label="New deployment available"
     >
-      <div className="update-prompt-copy">
-        <strong>New update available</strong>
-        <p>A new version has been deployed. Refresh to see the latest changes.</p>
+      <div className="update-prompt-row">
+        <span className="update-prompt-icon" aria-hidden="true">↻</span>
+        <div className="update-prompt-copy">
+          <strong>New update available</strong>
+          <p>A new version of DhanSetu has been deployed. Refresh to load the latest changes.</p>
+        </div>
       </div>
       <div className="update-prompt-actions">
         <button
@@ -95,7 +99,7 @@ export function UpdatePrompt() {
           type="button"
           onClick={() => window.location.reload()}
         >
-          Refresh
+          Refresh now
         </button>
       </div>
     </aside>
