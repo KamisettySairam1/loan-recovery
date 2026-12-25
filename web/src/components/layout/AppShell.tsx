@@ -11,6 +11,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tagline = String(brand.tagline || "Your money. Your trust. Your control.");
   const copyright = String(brand.copyright || "© 2027 Yukti Genesis. All rights reserved.");
 
+  const companyUrl = String(brand.company_url || "https://yuktigenesis.com/");
+  const companyName = "Yukti Genesis";
+  const copyrightParts = copyright.split(companyName);
+
   return (
     <div className="app-shell fuse-shell">
       <HeaderNav />
@@ -22,7 +26,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         <footer className="app-footer">
           <div className="app-footer-content">
             <span>{brandName} <span aria-hidden="true">·</span> {tagline}</span>
-            <span>{copyright}</span>
+            <span>
+              {copyrightParts.length > 1 ? (
+                <>
+                  {copyrightParts[0]}
+                  <a
+                    className="footer-company-link"
+                    href={companyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {companyName}
+                  </a>
+                  {copyrightParts.slice(1).join(companyName)}
+                </>
+              ) : (
+                copyright
+              )}
+            </span>
           </div>
         </footer>
       </main>
