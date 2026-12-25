@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSession } from "../../app/SessionContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { FormField } from "../../components/ui/FormField";
@@ -143,8 +144,20 @@ export function SendNotificationModal({
     }
   }
 
-  return (
-    <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-label="Send notification">
+  const emailModeLabel = status?.email_configured
+    ? "Email ready — instant delivery"
+    : "Email delivery is currently unavailable";
+
+  return createPortal(
+    <div
+      className="ds-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Send notification"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div className="ds-modal">
         <div className="ds-modal-header">
           <h2>Send via Email or WhatsApp</h2>
@@ -161,60 +174,60 @@ export function SendNotificationModal({
 
         <form className="ds-modal-form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="ds-modal-body">
-            <div className="comm-channel-tabs" role="radiogroup" aria-label="Send to" style={{ marginBottom: 0 }}>
-              <button
-                className={recipientMode === "self" ? "primary-button" : "secondary-button"}
-                type="button"
-                role="radio"
-                aria-checked={recipientMode === "self"}
-                onClick={() => setRecipientMode("self")}
-              >
-                For me
-              </button>
-              <button
-                className={recipientMode === "other" ? "primary-button" : "secondary-button"}
-                type="button"
-                role="radio"
-                aria-checked={recipientMode === "other"}
-                onClick={() => setRecipientMode("other")}
-              >
-                For someone else
-              </button>
-            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+              <div className="comm-channel-tabs" role="radiogroup" aria-label="Send to" style={{ marginBottom: 0 }}>
+                <button
+                  className={recipientMode === "self" ? "primary-button" : "secondary-button"}
+                  type="button"
+                  role="radio"
+                  aria-checked={recipientMode === "self"}
+                  onClick={() => setRecipientMode("self")}
+                >
+                  For me
+                </button>
+                <button
+                  className={recipientMode === "other" ? "primary-button" : "secondary-button"}
+                  type="button"
+                  role="radio"
+                  aria-checked={recipientMode === "other"}
+                  onClick={() => setRecipientMode("other")}
+                >
+                  For someone else
+                </button>
+              </div>
 
-            <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel" style={{ marginBottom: 0 }}>
-              <button
-                className={channel === "email" ? "primary-button" : "secondary-button"}
-                type="button"
-                role="tab"
-                aria-selected={channel === "email"}
-                onClick={() => {
-                  setChannel("email");
-                  setWhatsappUrl(null);
-                }}
-              >
-                Email
-              </button>
-              <button
-                className={channel === "whatsapp" ? "primary-button" : "secondary-button"}
-                type="button"
-                role="tab"
-                aria-selected={channel === "whatsapp"}
-                onClick={() => setChannel("whatsapp")}
-              >
-                WhatsApp
-              </button>
+              <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel" style={{ marginBottom: 0 }}>
+                <button
+                  className={channel === "email" ? "primary-button" : "secondary-button"}
+                  type="button"
+                  role="tab"
+                  aria-selected={channel === "email"}
+                  onClick={() => {
+                    setChannel("email");
+                    setWhatsappUrl(null);
+                  }}
+                >
+                  Email
+                </button>
+                <button
+                  className={channel === "whatsapp" ? "primary-button" : "secondary-button"}
+                  type="button"
+                  role="tab"
+                  aria-selected={channel === "whatsapp"}
+                  onClick={() => setChannel("whatsapp")}
+                >
+                  WhatsApp
+                </button>
+              </div>
             </div>
 
             {status && (
               <span className="comm-mode-pill" style={{ marginBottom: 0, alignSelf: "flex-start" }}>
                 {channel === "email"
-                  ? status.email_configured
-                    ? "Mode: Live SMTP delivery"
-                    : "Mode: Dev console log (set EMAIL_HOST for live SMTP)"
+                  ? emailModeLabel
                   : status.whatsapp_configured
-                    ? "Mode: WhatsApp Business Cloud API"
-                    : "Mode: Safe WhatsApp link launcher (set WHATSAPP_* keys for API send)"}
+                    ? "WhatsApp automatic delivery active"
+                    : "Manual send (one-click WhatsApp) · Automatic sending coming soon with Pro plans"}
               </span>
             )}
 
@@ -302,6 +315,7 @@ export function SendNotificationModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

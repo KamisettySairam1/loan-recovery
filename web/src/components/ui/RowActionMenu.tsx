@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import Divider from "@mui/material/Divider";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
@@ -26,19 +26,35 @@ export function RowActionMenu({
   tooltip = "More actions",
   ariaLabel = "More actions",
 }: RowActionMenuProps) {
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
-  const open = Boolean(anchorEl);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const open = menuPos !== null;
 
   if (items.length === 0) return null;
 
   function handleOpen(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
-    setAnchorEl(event.currentTarget);
+    const rect = event.currentTarget.getBoundingClientRect();
+    // Anchor right edge of the menu to the right edge of the 3-dots button so it opens cleanly to its left.
+    setMenuPos({
+      top: Math.round(rect.bottom + 4),
+      left: Math.round(rect.right),
+    });
   }
 
   function handleClose() {
-    setAnchorEl(null);
+    setMenuPos(null);
   }
+
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = () => setMenuPos(null);
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [open]);
 
   return (
     <>
@@ -57,11 +73,13 @@ export function RowActionMenu({
         </span>
       </AppTooltip>
       <Menu
-        anchorEl={anchorEl}
         open={open}
         onClose={handleClose}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        anchorReference="anchorPosition"
+        anchorPosition={menuPos ?? undefined}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
+        disableScrollLock
+        marginThreshold={8}
         slotProps={{
           paper: {
             className: "ds-row-menu-paper",

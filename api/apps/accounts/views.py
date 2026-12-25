@@ -575,7 +575,21 @@ class PasswordChangeView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         update_session_auth_hash(request, user)
-        return Response({"detail": "Password updated successfully."})
+        if getattr(serializer, "was_passwordless", False):
+            return Response(
+                {
+                    "detail": "Password set successfully. You can now sign in with your username/email or Google.",
+                    "has_password": True,
+                    "auth_provider": getattr(user, "auth_provider", "both"),
+                }
+            )
+        return Response(
+            {
+                "detail": "Password updated successfully.",
+                "has_password": True,
+                "auth_provider": getattr(user, "auth_provider", "password"),
+            }
+        )
 
 
 @method_decorator(csrf_protect, name="dispatch")

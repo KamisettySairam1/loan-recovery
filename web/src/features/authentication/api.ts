@@ -21,6 +21,7 @@ export type AuthenticatedUser = {
   username: string;
   display_name: string;
   auth_provider?: string;
+  has_password?: boolean;
   avatar_url?: string;
   kyc_status?: string;
   digilocker_verified?: boolean;
@@ -93,6 +94,7 @@ export type UserProfile = {
   kyc_status?: string;
   digilocker_verified?: boolean;
   auth_provider?: string;
+  has_password?: boolean;
   avatar_url?: string;
   profile_completion?: ProfileCompletion;
 };
@@ -109,6 +111,7 @@ export type ProfileChanges = Omit<
   | "kyc_status"
   | "digilocker_verified"
   | "auth_provider"
+  | "has_password"
   | "avatar_url"
   | "profile_completion"
 > & {
@@ -117,7 +120,7 @@ export type ProfileChanges = Omit<
 };
 
 export type PasswordChanges = {
-  current_password: string;
+  current_password?: string;
   new_password: string;
 };
 
@@ -213,8 +216,8 @@ export function updateProfile(
 export function changePassword(
   passwords: PasswordChanges,
   csrfToken: string,
-): Promise<{ detail: string }> {
-  return apiRequest<{ detail: string }>("/auth/password/", {
+): Promise<{ detail: string; has_password?: boolean; auth_provider?: string }> {
+  return apiRequest<{ detail: string; has_password?: boolean; auth_provider?: string }>("/auth/password/", {
     method: "POST",
     body: passwords,
     csrfToken,

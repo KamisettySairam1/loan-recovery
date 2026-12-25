@@ -2,7 +2,7 @@ import { apiRequest } from "../../shared/api";
 
 export type CommunicationStatus = {
   email_configured: boolean;
-  email_mode: "smtp" | "console_dev";
+  email_mode: "brevo_api" | "resend_api" | "smtp" | "console_dev";
   whatsapp_configured: boolean;
   whatsapp_mode: "whatsapp_cloud" | "whatsapp_link";
 };
