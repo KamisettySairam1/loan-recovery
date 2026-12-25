@@ -8,6 +8,9 @@ export type RiskLevel = "low" | "moderate" | "high" | "not_specified";
 
 export type MarketplacePost = LifecycleRecord & {
   id: string;
+  seq_id?: number;
+  display_id?: string;
+  reaction_count?: number;
   author_username: string;
   author_display_name: string;
   author_avatar_url: string;
@@ -118,6 +121,16 @@ export function createPost(
 export function deletePost(id: string, csrfToken: string): Promise<void> {
   return apiRequest<void>(`/marketplace/posts/${id}/`, {
     method: "DELETE",
+    csrfToken,
+  });
+}
+
+export function reactToPost(
+  id: string,
+  csrfToken: string,
+): Promise<{ id: string; display_id: string; reaction_count: number }> {
+  return apiRequest(`/marketplace/posts/${id}/react/`, {
+    method: "POST",
     csrfToken,
   });
 }

@@ -7,6 +7,7 @@ import {
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import {
@@ -40,6 +41,9 @@ function formatDueAt(value: string): string {
 
 export function RemindersPage() {
   const { csrfToken } = useSession();
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const meta = getMeta("reminders");
+  const emailWhatsappEnabled = isEnabled("email_whatsapp");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [reminders, setReminders] = useState<ReminderRecord[]>([]);
@@ -159,9 +163,9 @@ export function RemindersPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{reminderPage.eyebrow}</p>
-          <h1>{reminderPage.title}</h1>
-          <p className="welcome-copy">{reminderPage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || reminderPage.eyebrow)}</p>
+          <h1>{String(meta.title || reminderPage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || reminderPage.description)}</p>
         </div>
       </section>
       {dueCount > 0 && (
@@ -244,13 +248,15 @@ export function RemindersPage() {
                       disabled={updatingId !== null}
                       onToggle={(patch) => void toggleLifecycle(reminder, patch)}
                     />
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => setNotifyTarget(reminder)}
-                    >
-                      Email / WhatsApp
-                    </button>
+                    {emailWhatsappEnabled && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => setNotifyTarget(reminder)}
+                      >
+                        Email / WhatsApp
+                      </button>
+                    )}
                     {!isCompleted && reminder.is_active && reminder.is_current && (
                       <button
                         className="secondary-button"

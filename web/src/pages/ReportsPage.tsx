@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
 import { reportPage } from "../features/reports/metadata";
@@ -7,6 +8,8 @@ import type { FinancialSummary } from "../features/reports/types";
 import { formatMoney } from "../shared/formatters";
 
 export function ReportsPage() {
+  const { getMeta } = useFeatureConfig();
+  const meta = getMeta("reports");
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +42,9 @@ export function ReportsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{reportPage.eyebrow}</p>
-          <h1>{reportPage.title}</h1>
-          <p className="welcome-copy">{reportPage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || reportPage.eyebrow)}</p>
+          <h1>{String(meta.title || reportPage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || reportPage.description)}</p>
         </div>
       </section>
 

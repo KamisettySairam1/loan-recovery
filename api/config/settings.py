@@ -47,6 +47,17 @@ WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v21.0").strip()
 
+# Real-time messaging transport (optional Redis pub/sub; PG polling fallback)
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+
+# Strict KYC / DigiLocker readiness (controlled at runtime by app_feature key='digilocker')
+DIGILOCKER_CLIENT_ID = os.getenv("DIGILOCKER_CLIENT_ID", "").strip()
+DIGILOCKER_CLIENT_SECRET = os.getenv("DIGILOCKER_CLIENT_SECRET", "").strip()
+DIGILOCKER_REDIRECT_URI = os.getenv("DIGILOCKER_REDIRECT_URI", "").strip()
+PROFILE_ACTION_MIN_COMPLETION = max(
+    0, min(100, int(os.getenv("PROFILE_ACTION_MIN_COMPLETION", "90")))
+)
+
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() in {"1", "true", "yes"}
 ALLOWED_HOSTS = [
     host.strip()
@@ -112,6 +123,11 @@ INSTALLED_APPS = [
     "apps.marketplace.apps.MarketplaceConfig",
     "apps.communications.apps.CommunicationsConfig",
     "apps.assistant.apps.AssistantConfig",
+    "apps.notifications.apps.NotificationsConfig",
+    "apps.recovery.apps.RecoveryConfig",
+    "apps.messaging.apps.MessagingConfig",
+    "apps.complaints.apps.ComplaintsConfig",
+    "apps.features.apps.FeaturesConfig",
 ]
 
 MIDDLEWARE = [

@@ -181,11 +181,21 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
         if record.counterparty_user_id:
+            from apps.notifications.services import create_notification
             TransactionApprovalEvent.objects.create(
                 transaction=record,
                 actor=request.user,
                 action=TransactionApprovalEvent.Action.PROPOSED,
                 comment_encrypted=record.initiator_note_encrypted,
+            )
+            create_notification(
+                record.counterparty_user,
+                kind="approval",
+                title=f"Approval requested: {record.display_id}",
+                message=f"{request.user.get_full_name() or request.user.username} recorded {record.currency} {record.amount} ({record.description}). Review and approve or reject.",
+                action_path="/transactions",
+                entity_type="transaction",
+                entity_display_id=record.display_id,
             )
         FinancialAuditEvent.objects.create(
             user=request.user,
@@ -273,6 +283,16 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
             actor=request.user,
             action=decision_value,
             comment_encrypted=next_record.decision_comment_encrypted,
+        )
+        from apps.notifications.services import create_notification
+        create_notification(
+            next_record.user,
+            kind="approval",
+            title=f"Transaction {next_record.display_id} {decision_value}",
+            message=comment or f"{request.user.get_full_name() or request.user.username} {decision_value} your transaction.",
+            action_path="/transactions",
+            entity_type="transaction",
+            entity_display_id=next_record.display_id,
         )
         FinancialAuditEvent.objects.create(
             user=request.user,

@@ -37,11 +37,22 @@ class ProfileSerializer(serializers.ModelSerializer):
     )
     pan_masked = serializers.SerializerMethodField()
     has_pan = serializers.SerializerMethodField()
+    has_profile_photo = serializers.SerializerMethodField()
+    has_aadhaar_front = serializers.SerializerMethodField()
+    aadhaar_masked = serializers.SerializerMethodField()
+    address = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=500,
+        write_only=True,
+    )
+    address_preview = serializers.SerializerMethodField()
     profile_completion = serializers.SerializerMethodField()
 
     class Meta:
         model = get_user_model()
         fields = [
+            "display_id",
             "username",
             "email",
             "first_name",
@@ -52,6 +63,13 @@ class ProfileSerializer(serializers.ModelSerializer):
             "pan_number",
             "pan_masked",
             "has_pan",
+            "has_profile_photo",
+            "has_aadhaar_front",
+            "aadhaar_masked",
+            "address",
+            "address_preview",
+            "kyc_status",
+            "digilocker_verified",
             "auth_provider",
             "avatar_url",
             "profile_completion",
@@ -60,6 +78,13 @@ class ProfileSerializer(serializers.ModelSerializer):
             "is_deleted",
         ]
         read_only_fields = [
+            "display_id",
+            "has_profile_photo",
+            "has_aadhaar_front",
+            "aadhaar_masked",
+            "address_preview",
+            "kyc_status",
+            "digilocker_verified",
             "auth_provider",
             "avatar_url",
             "profile_completion",
@@ -73,6 +98,27 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def get_has_pan(self, user):
         return bool(user.pan_encrypted)
+
+    def get_has_profile_photo(self, user):
+        return bool(getattr(user, "profile_photo_encrypted", ""))
+
+    def get_has_aadhaar_front(self, user):
+        return bool(getattr(user, "aadhaar_front_encrypted", ""))
+
+    def get_aadhaar_masked(self, user):
+        last4 = getattr(user, "aadhaar_last_four", "")
+        return f"XXXX XXXX {last4}" if last4 else None
+
+    def get_address_preview(self, user):
+        enc = getattr(user, "address_encrypted", "")
+        if not enc:
+            return ""
+        from apps.core.encryption import decrypt_text
+        try:
+            text = decrypt_text(enc)
+            return text if len(text) <= 80 else f"{text[:77]}…"
+        except Exception:
+            return "Saved (encrypted)"
 
     def get_profile_completion(self, user):
         return compute_profile_completion(user)
@@ -133,6 +179,7 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         pan_number = validated_data.pop("pan_number", None)
+        address = validated_data.pop("address", None)
         if pan_number:
             encrypted_pan, fingerprint, last_four = encrypt_pan(pan_number)
             validated_data.update(
@@ -140,6 +187,10 @@ class ProfileSerializer(serializers.ModelSerializer):
                 pan_fingerprint=fingerprint,
                 pan_last_four=last_four,
             )
+        if address is not None:
+            from apps.core.encryption import encrypt_text
+            cleaned = address.strip()
+            validated_data["address_encrypted"] = encrypt_text(cleaned) if cleaned else ""
         return super().update(instance, validated_data)
 
 

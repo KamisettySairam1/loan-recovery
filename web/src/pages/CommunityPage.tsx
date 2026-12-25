@@ -1,10 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useModalScrollLock } from "../components/ui/useModalScrollLock";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { ComboField, FormField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
 import { PageStatus } from "../components/ui/PageStatus";
+import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { formatMoney, formatOptionLabel } from "../shared/formatters";
 import {
   createPost,
@@ -14,6 +17,7 @@ import {
   listConversations,
   listMessages,
   listPosts,
+  reactToPost,
   sendMessage,
   startConversation,
   updateMyPortfolio,
@@ -54,6 +58,8 @@ type CommunityTab = "feed" | "portfolio" | "messages";
 
 export function CommunityPage() {
   const { csrfToken } = useSession();
+  const { getMeta } = useFeatureConfig();
+  const meta = getMeta("community");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [tab, setTab] = useState<CommunityTab>("feed");
@@ -90,6 +96,9 @@ export function CommunityPage() {
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
+
+  const closePortfolioModal = useCallback(() => setViewingPortfolio(null), []);
+  useModalScrollLock(viewingPortfolio !== null, closePortfolioModal);
 
   async function loadFeed(signal?: AbortSignal) {
     setLoading(true);
@@ -295,10 +304,10 @@ export function CommunityPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">FINANCE COMMUNITY</p>
-          <h1>Community</h1>
+          <p className="eyebrow">{String(meta.eyebrow || "FINANCE COMMUNITY")}</p>
+          <h1>{String(meta.title || "Community")}</h1>
           <p className="welcome-copy">
-            Post anything related to finance — questions, offers, ideas, guides, collaborations, or your public profile — and connect in encrypted direct chat.
+            {String(meta.subtitle || meta.description || "Post anything related to finance — questions, offers, ideas, guides, collaborations, or your public profile — and connect in encrypted direct chat.")}
           </p>
         </div>
         {tab === "feed" && !showPostForm && (
@@ -308,7 +317,7 @@ export function CommunityPage() {
             onClick={() => setShowPostForm(true)}
           >
             <span aria-hidden="true">+</span>
-            Create post
+            {String(meta.create_label || "Create post")}
           </button>
         )}
       </section>
@@ -506,12 +515,23 @@ export function CommunityPage() {
           {!loading && !error && posts.length > 0 && (
             <div className="post-grid">
               {posts.map((post) => (
-                <article className="post-card" key={post.id}>
+                <article className="post-card reportable-card" key={post.id}>
+                  <ReportHoverButton
+                    targetType="post"
+                    targetId={post.id}
+                    targetDisplayId={post.display_id}
+                    defaultCategory="misleading_post"
+                    defaultSubject={`Report post ${post.display_id ?? ""}`}
+                    label={`Report post ${post.display_id ?? post.title}`}
+                  />
                   <div className="post-card-top">
-                    <span className={`post-type-badge ${post.post_type}`}>
-                      {formatPostTopic(post.post_type)}
-                    </span>
-                    <span className="encryption-badge">🔒 Chat encrypted</span>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      {post.display_id && <span className="display-id-pill">{post.display_id}</span>}
+                      <span className={`post-type-badge ${post.post_type}`}>
+                        {formatPostTopic(post.post_type)}
+                      </span>
+                    </div>
+                    <span className="encryption-badge">🔒 Encrypted</span>
                   </div>
                   <h3>{post.title}</h3>
                   <p>{post.summary || post.description}</p>
@@ -545,9 +565,25 @@ export function CommunityPage() {
                       <button
                         className="row-action-button"
                         type="button"
+                        onClick={() => {
+                          void reactToPost(post.id, csrfToken).then((res) => {
+                            setPosts((curr) =>
+                              curr.map((p) =>
+                                p.id === post.id ? { ...p, reaction_count: res.reaction_count } : p,
+                              ),
+                            );
+                            showAlert("Interest recorded & author notified.");
+                          }, () => {});
+                        }}
+                      >
+                        ♥ {post.reaction_count ?? 0}
+                      </button>
+                      <button
+                        className="row-action-button"
+                        type="button"
                         onClick={() => void handleViewPortfolio(post.author_username)}
                       >
-                        Portfolio
+                        Profile
                       </button>
                       {post.is_author ? (
                         <button
@@ -759,27 +795,34 @@ export function CommunityPage() {
                 ×
               </button>
             </div>
-            <p><strong>{viewingPortfolio.portfolio.headline || "DhanSetu Member"}</strong></p>
-            <p className="approval-meta">
-              Experience: {viewingPortfolio.portfolio.experience_years} year(s)
-              {viewingPortfolio.portfolio.is_verified ? " · Verified" : ""}
-            </p>
-            {viewingPortfolio.portfolio.bio && <p>{viewingPortfolio.portfolio.bio}</p>}
-            {viewingPortfolio.portfolio.investment_strategy && (
-              <div className="approval-note" style={{ marginBottom: 10 }}>
-                <strong>Strategy:</strong> {viewingPortfolio.portfolio.investment_strategy}
-              </div>
-            )}
-            {viewingPortfolio.portfolio.track_record_summary && (
-              <p><strong>Track record:</strong> {viewingPortfolio.portfolio.track_record_summary}</p>
-            )}
-            {viewingPortfolio.portfolio.specialties.length > 0 && (
-              <div className="post-tags" style={{ marginTop: 10 }}>
-                {viewingPortfolio.portfolio.specialties.map((s) => (
-                  <span className="post-tag" key={s}>{s}</span>
-                ))}
-              </div>
-            )}
+            <div className="ds-modal-body">
+              <p><strong>{viewingPortfolio.portfolio.headline || "DhanSetu Member"}</strong></p>
+              <p className="approval-meta">
+                Experience: {viewingPortfolio.portfolio.experience_years} year(s)
+                {viewingPortfolio.portfolio.is_verified ? " · Verified" : ""}
+              </p>
+              {viewingPortfolio.portfolio.bio && <p>{viewingPortfolio.portfolio.bio}</p>}
+              {viewingPortfolio.portfolio.investment_strategy && (
+                <div className="approval-note">
+                  <strong>Strategy:</strong> {viewingPortfolio.portfolio.investment_strategy}
+                </div>
+              )}
+              {viewingPortfolio.portfolio.track_record_summary && (
+                <p><strong>Track record:</strong> {viewingPortfolio.portfolio.track_record_summary}</p>
+              )}
+              {viewingPortfolio.portfolio.specialties.length > 0 && (
+                <div className="post-tags">
+                  {viewingPortfolio.portfolio.specialties.map((s) => (
+                    <span className="post-tag" key={s}>{s}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="ds-modal-footer">
+              <button className="secondary-button" type="button" onClick={() => setViewingPortfolio(null)}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

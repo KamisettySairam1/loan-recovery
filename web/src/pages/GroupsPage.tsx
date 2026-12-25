@@ -9,6 +9,7 @@ import {
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import {
   createGroup,
@@ -42,6 +43,8 @@ const formMetadata = {
 
 export function GroupsPage() {
   const { csrfToken } = useSession();
+  const { getMeta } = useFeatureConfig();
+  const meta = getMeta("groups");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [groups, setGroups] = useState<FinancialGroup[]>([]);
@@ -134,13 +137,13 @@ export function GroupsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{groupPage.eyebrow}</p>
-          <h1>{groupPage.title}</h1>
-          <p className="welcome-copy">{groupPage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || groupPage.eyebrow)}</p>
+          <h1>{String(meta.title || groupPage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || groupPage.description)}</p>
         </div>
         {!showForm && (
           <button className="primary-button page-action" type="button" onClick={() => setShowForm(true)}>
-            <span aria-hidden="true">+</span> {groupPage.createLabel}
+            <span aria-hidden="true">+</span> {String(meta.create_label || groupPage.createLabel)}
           </button>
         )}
       </section>

@@ -39,10 +39,26 @@ class StartupFeaturesTests(APITestCase):
         )
         self.client.force_login(self.alice)
 
+    def _complete_kyc(self, user):
+        from apps.core.encryption import encrypt_text
+        user.first_name = "Alice"
+        user.last_name = "Sharma"
+        user.mobile_number = "+919876543210"
+        user.annual_gross_income = Decimal("1200000.00")
+        user.monthly_take_home_income = Decimal("85000.00")
+        user.pan_encrypted = encrypt_text("ABCDE1234F")
+        user.pan_last_four = "234F"
+        user.profile_photo_encrypted = encrypt_text("data:image/png;base64,iVBORw0KGgo=")
+        user.aadhaar_front_encrypted = encrypt_text("data:image/png;base64,iVBORw0KGgo=")
+        user.address_encrypted = encrypt_text("Hyderabad, Telangana")
+        user.save()
+
     def test_profile_completion_and_google_config(self):
         session = self.client.get(reverse("accounts:session")).json()
-        self.assertEqual(session["profile_completion"]["percentage"], 30)
+        # first_name (8) + email (10) = 18%
+        self.assertEqual(session["profile_completion"]["percentage"], 18)
         self.assertFalse(session["profile_completion"]["is_complete"])
+        self.assertTrue(session["display_id"].startswith("CU"))
 
         config = self.client.get(reverse("accounts:google-config")).json()
         self.assertIn("enabled", config)
@@ -99,6 +115,19 @@ class StartupFeaturesTests(APITestCase):
         self.assertEqual(TransactionApprovalEvent.objects.count(), 2)
 
     def test_marketplace_post_and_encrypted_chat(self):
+        # Gate blocks posting below 90% profile completion
+        blocked = self.client.post(
+            reverse("marketplace:post-list"),
+            {
+                "post_type": "lending_offer",
+                "title": "Blocked offer",
+                "description": "Should require 90% KYC.",
+            },
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+
+        self._complete_kyc(self.alice)
         post_resp = self.client.post(
             reverse("marketplace:post-list"),
             {
@@ -114,6 +143,7 @@ class StartupFeaturesTests(APITestCase):
             format="json",
         )
         self.assertEqual(post_resp.status_code, 201)
+        self.assertTrue(post_resp.json()["display_id"].startswith("P"))
         post_id = post_resp.json()["id"]
         self.assertEqual(MarketplacePost.objects.get(id=post_id).interest_rate, Decimal("7.00"))
 
@@ -208,6 +238,7 @@ class StartupFeaturesTests(APITestCase):
         self.assertEqual(asset.status_code, 201)
         self.assertEqual(asset.json()["asset_type"], "nps_tier1")
 
+        self._complete_kyc(self.alice)
         post = self.client.post(
             reverse("marketplace:post-list"),
             {
@@ -219,6 +250,141 @@ class StartupFeaturesTests(APITestCase):
         )
         self.assertEqual(post.status_code, 201)
         self.assertEqual(post.json()["post_type"], "tax-planning-tips")
+
+    def test_recovery_messaging_notifications_complaints_and_entitlements(self):
+        # Entitlements free by default
+        ent = self.client.get(reverse("accounts:entitlements")).json()
+        self.assertTrue(ent["features"]["messaging"])
+        self.assertFalse(ent["billing_enabled"])
+
+        # Complete KYC for both Alice & Bob
+        self._complete_kyc(self.alice)
+        self._complete_kyc(self.bob)
+
+        # Alice posts recovery request (RR00001)
+        rr = self.client.post(
+            reverse("recovery:requests"),
+            {
+                "title": "Recover overdue ₹50,000 personal loan",
+                "amount_due": "50000.00",
+                "commission_percent": "3.00",
+                "description": "Offering 3% commission for ethical follow-up.",
+            },
+            format="json",
+        )
+        self.assertEqual(rr.status_code, 201)
+        self.assertTrue(rr.json()["display_id"].startswith("RR"))
+        rr_id = rr.json()["id"]
+
+        # Bob applies as recovery agent (RA00001 / AG00001)
+        self.client.force_login(self.bob)
+        apply_res = self.client.post(
+            reverse("recovery:request-apply", args=[rr_id]),
+            {"agreed_commission_percent": "2.50", "pitch": "Experienced ethical recovery."},
+            format="json",
+        )
+        self.assertEqual(apply_res.status_code, 201)
+        self.assertTrue(apply_res.json()["display_id"].startswith("AG"))
+        self.assertTrue(apply_res.json()["agent_display_id"].startswith("RA"))
+
+        # Dedicated messaging (TH / MSG)
+        th = self.client.post(
+            reverse("messaging:threads"),
+            {"recipient_username": "alice", "context_label": rr.json()["display_id"]},
+            format="json",
+        )
+        self.assertEqual(th.status_code, 201)
+        msg = self.client.post(
+            reverse("messaging:thread-messages", args=[th.json()["id"]]),
+            {"body": "Hi Alice, ready to assist safely."},
+            format="json",
+        )
+        self.assertEqual(msg.status_code, 201)
+        self.assertTrue(msg.json()["display_id"].startswith("MSG"))
+
+        # Complaint / Report (RP00001)
+        rep = self.client.post(
+            reverse("complaints:list-create"),
+            {
+                "category": "calculation_error",
+                "severity": "medium",
+                "target_type": "calculation",
+                "target_display_id": "NET_POSITION",
+                "subject": "Test calculation check",
+                "description": "Testing complaint intake.",
+                "additional_points": ["Checked on Overview page"],
+            },
+            format="json",
+        )
+        self.assertEqual(rep.status_code, 201)
+        self.assertTrue(rep.json()["display_id"].startswith("RP"))
+
+        # Notifications unread badge + mark all read resets count to 0
+        self.client.force_login(self.alice)
+        notifs = self.client.get(reverse("notifications:list")).json()
+        self.assertGreaterEqual(notifs["unread_count"], 2)
+        cleared = self.client.post(reverse("notifications:mark-all-read")).json()
+        self.assertEqual(cleared["unread_count"], 0)
+
+    def test_kyc_rejects_unconfirmed_or_invalid_images(self):
+        # Missing human confirmation -> 400
+        res1 = self.client.patch(
+            reverse("accounts:kyc-upload"),
+            {
+                "profile_photo_data": "data:image/png;base64,iVBORw0KGgo=",
+                "profile_photo_mime": "image/png",
+                "human_photo_confirmed": False,
+            },
+            format="json",
+        )
+        self.assertEqual(res1.status_code, 400)
+
+        # Fake/tiny non-JPEG payload -> 400
+        import base64
+        fake_payload = base64.b64encode(b"not-an-image" * 600).decode("ascii")
+        res2 = self.client.patch(
+            reverse("accounts:kyc-upload"),
+            {
+                "profile_photo_data": f"data:image/jpeg;base64,{fake_payload}",
+                "profile_photo_mime": "image/jpeg",
+                "human_photo_confirmed": True,
+            },
+            format="json",
+        )
+        self.assertEqual(res2.status_code, 400)
+
+        # Unsupported SVG MIME -> 400
+        res3 = self.client.patch(
+            reverse("accounts:kyc-upload"),
+            {
+                "profile_photo_data": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+                "profile_photo_mime": "image/svg+xml",
+                "human_photo_confirmed": True,
+            },
+            format="json",
+        )
+        self.assertEqual(res3.status_code, 400)
+
+        # DigiLocker route is uncommented and gated by DB app_feature flag (disabled by default -> 403)
+        res4 = self.client.get("/api/v1/auth/digilocker/status/")
+        self.assertEqual(res4.status_code, 403)
+        self.assertEqual(res4.data.get("code"), "feature_disabled")
+
+        # When enabled in DB app_feature, endpoint responds 200
+        from apps.features.models import AppFeature
+        AppFeature.objects.update_or_create(
+            feature_key="digilocker",
+            defaults={
+                "module_key": "account",
+                "is_enabled": True,
+                "is_public": False,
+                "sort_order": 85,
+                "config": {"display_name": "DigiLocker Verification"},
+            },
+        )
+        res5 = self.client.get("/api/v1/auth/digilocker/status/")
+        self.assertEqual(res5.status_code, 200)
+        self.assertIn("configured", res5.data)
 
     @override_settings(SESSION_MAX_DEVICES=2, SESSION_MAX_AGE_DAYS=3)
     def test_session_device_limit_remote_signout_and_suspicious_logout(self):

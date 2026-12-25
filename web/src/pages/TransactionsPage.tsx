@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { DataTable } from "../components/ui/DataTable";
 import { ComboField, FormField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
@@ -9,6 +10,7 @@ import {
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import {
   createTransaction,
@@ -66,6 +68,9 @@ function sortTransactions(records: TransactionRecord[]): TransactionRecord[] {
 
 export function TransactionsPage() {
   const { csrfToken } = useSession();
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const meta = getMeta("transactions");
+  const approvalsEnabled = isEnabled("two_party_approvals");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const formPanelRef = useRef<HTMLDivElement>(null);
@@ -88,6 +93,9 @@ export function TransactionsPage() {
   } | null>(null);
   const [decisionComment, setDecisionComment] = useState("");
   const [deciding, setDeciding] = useState(false);
+
+  const closeDecisionModal = useCallback(() => setDecisionTarget(null), []);
+  useModalScrollLock(decisionTarget !== null, closeDecisionModal);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -260,19 +268,19 @@ export function TransactionsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{transactionPage.eyebrow}</p>
-          <h1>{transactionPage.title}</h1>
-          <p className="welcome-copy">{transactionPage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || transactionPage.eyebrow)}</p>
+          <h1>{String(meta.title || transactionPage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || transactionPage.description)}</p>
         </div>
         {!showForm && (
           <button className="primary-button page-action" type="button" onClick={toggleForm}>
             <span aria-hidden="true">+</span>
-            {transactionPage.createLabel}
+            {String(meta.create_label || transactionPage.createLabel)}
           </button>
         )}
       </section>
 
-      {pendingIncoming.length > 0 && (
+      {approvalsEnabled && pendingIncoming.length > 0 && (
         <section className="panel approval-inbox" aria-label="Pending transaction approvals">
           <div className="panel-heading data-panel-heading">
             <div>
@@ -381,7 +389,7 @@ export function TransactionsPage() {
               onChange={(event) => setForm((current) => ({ ...current, transaction_date: event.target.value }))}
               required
             />
-            {!editingTransaction && (
+            {!editingTransaction && approvalsEnabled && (
               <>
                 <FormField
                   id="transaction-counterparty"
@@ -510,31 +518,33 @@ export function TransactionsPage() {
                 ×
               </button>
             </div>
-            <p className="approval-meta">
-              <strong>{decisionTarget.tx.description}</strong> · {formatMoney(decisionTarget.tx.amount, decisionTarget.tx.currency)} from {decisionTarget.tx.owner_display_name ?? decisionTarget.tx.owner_username}
-            </p>
-            <form className="access-form" onSubmit={(e) => void submitDecision(e)}>
-              <div className="form-field">
-                <label htmlFor="tx-decision-comment">
-                  Comment {decisionTarget.decision === "rejected" ? "(required)" : "(optional)"}
-                </label>
-                <textarea
-                  id="tx-decision-comment"
-                  value={decisionComment}
-                  onChange={(e) => setDecisionComment(e.target.value)}
-                  placeholder={
-                    decisionTarget.decision === "approved"
-                      ? "e.g. Received via UPI, confirmed."
-                      : "Explain why this transaction is being rejected…"
-                  }
-                  maxLength={500}
-                  required={decisionTarget.decision === "rejected"}
-                />
+            <form className="ds-modal-form" onSubmit={(e) => void submitDecision(e)}>
+              <div className="ds-modal-body">
+                <p className="approval-meta">
+                  <strong>{decisionTarget.tx.description}</strong> · {formatMoney(decisionTarget.tx.amount, decisionTarget.tx.currency)} from {decisionTarget.tx.owner_display_name ?? decisionTarget.tx.owner_username}
+                </p>
+                <div className="form-field">
+                  <label className="form-field-label" htmlFor="tx-decision-comment">
+                    Comment {decisionTarget.decision === "rejected" ? "(required)" : "(optional)"}
+                  </label>
+                  <textarea
+                    id="tx-decision-comment"
+                    value={decisionComment}
+                    onChange={(e) => setDecisionComment(e.target.value)}
+                    placeholder={
+                      decisionTarget.decision === "approved"
+                        ? "e.g. Received via UPI, confirmed."
+                        : "Explain why this transaction is being rejected…"
+                    }
+                    maxLength={500}
+                    required={decisionTarget.decision === "rejected"}
+                  />
+                </div>
+                <p className="password-guidance">
+                  Your comment is encrypted at rest and recorded in the immutable approval history.
+                </p>
               </div>
-              <p className="password-guidance">
-                Your comment is encrypted at rest and recorded in the immutable approval history.
-              </p>
-              <div className="form-actions">
+              <div className="ds-modal-footer">
                 <button className="secondary-button" type="button" onClick={() => setDecisionTarget(null)}>
                   Cancel
                 </button>

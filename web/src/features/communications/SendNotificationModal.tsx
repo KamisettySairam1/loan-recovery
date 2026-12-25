@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSession } from "../../app/SessionContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { FormField } from "../../components/ui/FormField";
+import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
 import {
   getCommunicationStatus,
   sendEmailNotification,
@@ -36,6 +37,8 @@ export function SendNotificationModal({
   const [message, setMessage] = useState(defaultMessage);
   const [sending, setSending] = useState(false);
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
+
+  useModalScrollLock(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -115,100 +118,103 @@ export function SendNotificationModal({
           </button>
         </div>
 
-        <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel">
-          <button
-            className={channel === "email" ? "primary-button" : "secondary-button"}
-            type="button"
-            role="tab"
-            aria-selected={channel === "email"}
-            onClick={() => {
-              setChannel("email");
-              setWhatsappUrl(null);
-            }}
-          >
-            Email
-          </button>
-          <button
-            className={channel === "whatsapp" ? "primary-button" : "secondary-button"}
-            type="button"
-            role="tab"
-            aria-selected={channel === "whatsapp"}
-            onClick={() => setChannel("whatsapp")}
-          >
-            WhatsApp
-          </button>
-        </div>
+        <form className="ds-modal-form" onSubmit={(event) => void handleSubmit(event)}>
+          <div className="ds-modal-body">
+            <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel" style={{ marginBottom: 0 }}>
+              <button
+                className={channel === "email" ? "primary-button" : "secondary-button"}
+                type="button"
+                role="tab"
+                aria-selected={channel === "email"}
+                onClick={() => {
+                  setChannel("email");
+                  setWhatsappUrl(null);
+                }}
+              >
+                Email
+              </button>
+              <button
+                className={channel === "whatsapp" ? "primary-button" : "secondary-button"}
+                type="button"
+                role="tab"
+                aria-selected={channel === "whatsapp"}
+                onClick={() => setChannel("whatsapp")}
+              >
+                WhatsApp
+              </button>
+            </div>
 
-        {status && (
-          <span className="comm-mode-pill">
-            {channel === "email"
-              ? status.email_configured
-                ? "Mode: Live SMTP delivery"
-                : "Mode: Dev console log (set EMAIL_HOST for live SMTP)"
-              : status.whatsapp_configured
-                ? "Mode: WhatsApp Business Cloud API"
-                : "Mode: Safe WhatsApp link launcher (set WHATSAPP_* keys for API send)"}
-          </span>
-        )}
+            {status && (
+              <span className="comm-mode-pill" style={{ marginBottom: 0, alignSelf: "flex-start" }}>
+                {channel === "email"
+                  ? status.email_configured
+                    ? "Mode: Live SMTP delivery"
+                    : "Mode: Dev console log (set EMAIL_HOST for live SMTP)"
+                  : status.whatsapp_configured
+                    ? "Mode: WhatsApp Business Cloud API"
+                    : "Mode: Safe WhatsApp link launcher (set WHATSAPP_* keys for API send)"}
+              </span>
+            )}
 
-        <form className="access-form" onSubmit={(event) => void handleSubmit(event)}>
-          {channel === "email" ? (
-            <>
+            {channel === "email" ? (
+              <>
+                <FormField
+                  id="comm-email"
+                  label="Recipient email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+                <FormField
+                  id="comm-subject"
+                  label="Subject"
+                  value={subject}
+                  maxLength={200}
+                  onChange={(event) => setSubject(event.target.value)}
+                  required
+                />
+              </>
+            ) : (
               <FormField
-                id="comm-email"
-                label="Recipient email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                id="comm-phone"
+                label="WhatsApp number (with country code, e.g. 919876543210)"
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
                 required
               />
-              <FormField
-                id="comm-subject"
-                label="Subject"
-                value={subject}
-                maxLength={200}
-                onChange={(event) => setSubject(event.target.value)}
+            )}
+
+            <div className="form-field">
+              <label className="form-field-label" htmlFor="comm-message">Message</label>
+              <textarea
+                id="comm-message"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                maxLength={2000}
                 required
               />
-            </>
-          ) : (
-            <FormField
-              id="comm-phone"
-              label="WhatsApp number (with country code, e.g. 919876543210)"
-              type="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              required
-            />
-          )}
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="comm-message">Message</label>
-            <textarea
-              id="comm-message"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              maxLength={2000}
-              required
-            />
+            <p className="password-guidance">
+              Recipient contacts and message contents are encrypted at rest in DhanSetu logs.
+            </p>
+
+            {whatsappUrl && (
+              <a
+                className="primary-button"
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ alignSelf: "flex-start" }}
+              >
+                Open WhatsApp to send →
+              </a>
+            )}
           </div>
 
-          <p className="password-guidance">
-            Recipient contacts and message contents are encrypted at rest in DhanSetu logs.
-          </p>
-
-          {whatsappUrl && (
-            <a
-              className="primary-button"
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open WhatsApp to send →
-            </a>
-          )}
-
-          <div className="form-actions">
+          <div className="ds-modal-footer">
             <button className="secondary-button" type="button" onClick={onClose}>
               Cancel
             </button>

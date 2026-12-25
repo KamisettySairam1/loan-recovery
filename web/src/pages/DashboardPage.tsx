@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { DataTable } from "../components/ui/DataTable";
 import { BarChart } from "../components/ui/BarChart";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
+import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { listTransactions } from "../features/transactions/api";
 import type { TransactionRecord } from "../features/transactions/types";
 import { getFinancialSummary } from "../features/reports/api";
@@ -30,6 +32,8 @@ function Metric({ label, value, note, tone = "" }: {
 }
 
 export function DashboardPage() {
+  const { getMeta } = useFeatureConfig();
+  const meta = getMeta("overview");
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,9 +74,9 @@ export function DashboardPage() {
     <>
       <section className="overview-header">
         <div>
-          <p className="eyebrow">YOUR FINANCIAL PICTURE</p>
-          <h1>Your money, at a glance</h1>
-          <p className="welcome-copy">A clear view of your monthly activity, what you own, and what you owe.</p>
+          <p className="eyebrow">{String(meta.eyebrow || "YOUR FINANCIAL PICTURE")}</p>
+          <h1>{String(meta.title || "Your money, at a glance")}</h1>
+          <p className="welcome-copy">{String(meta.description || "A clear view of your monthly activity, what you own, and what you owe.")}</p>
         </div>
         <div className="overview-actions">
           <Link className="secondary-button" to="/reports">View reports</Link>
@@ -83,7 +87,14 @@ export function DashboardPage() {
       <PageStatus loading={loading} error={error} onRetry={() => void load()} />
       {summary && !error && (
         <>
-          <section className="overview-net-position" aria-label="Tracked net position">
+          <section className="overview-net-position reportable-card" aria-label="Tracked net position">
+            <ReportHoverButton
+              targetType="calculation"
+              targetDisplayId="NET_POSITION"
+              defaultCategory="calculation_error"
+              defaultSubject="Question about Tracked Net Position calculation"
+              label="Report calculation discrepancy"
+            />
             <div className="overview-net-copy">
               <p className="overview-kicker">YOUR TRACKED NET POSITION</p>
               <h2>{formatMoney(summary.net_position)}</h2>

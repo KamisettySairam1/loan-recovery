@@ -17,6 +17,8 @@ export type TransactionApprovalStatus =
 
 export type TransactionRecord = LifecycleRecord & {
   id: string;
+  seq_id?: number;
+  display_id?: string;
   kind: TransactionKind;
   amount: string;
   currency: string;

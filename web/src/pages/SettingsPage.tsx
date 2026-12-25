@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
 import { FormField } from "../components/ui/FormField";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { ActiveSessionsPanel } from "../features/authentication/ActiveSessionsPanel";
+import { KycVerificationPanel } from "../features/authentication/KycVerificationPanel";
 import {
   changePassword,
   getProfile,
@@ -33,6 +35,10 @@ const page = {
 
 export function SettingsPage() {
   const { theme, setTheme, error: themeError } = useTheme();
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const meta = getMeta("settings");
+  const kycEnabled = isEnabled("kyc_verification");
+  const sessionSecurityEnabled = isEnabled("session_security");
   const { csrfToken, logout, refresh } = useSession();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
@@ -136,9 +142,9 @@ export function SettingsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{page.eyebrow}</p>
-          <h1>{page.title}</h1>
-          <p className="welcome-copy">{page.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || page.eyebrow)}</p>
+          <h1>{String(meta.title || page.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || page.description)}</p>
         </div>
       </section>
       {themeError && <div className="inline-alert" role="alert">{themeError}</div>}
@@ -320,7 +326,10 @@ export function SettingsPage() {
           </div>
         </form>
       </section>
-      <ActiveSessionsPanel />
+      {kycEnabled && (
+        <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+      )}
+      {sessionSecurityEnabled && <ActiveSessionsPanel />}
       <section className="panel settings-panel">
         <div className="settings-copy">
           <h2>{page.appearance}</h2>

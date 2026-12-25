@@ -50,10 +50,13 @@ def _device_limit_response(active_sessions):
 def _session_payload(user, request=None):
     payload = {
         "authenticated": True,
+        "display_id": user.display_id or f"CU{user.pk:05d}",
         "username": user.get_username(),
         "display_name": user.get_full_name() or user.get_username(),
         "auth_provider": getattr(user, "auth_provider", "password"),
         "avatar_url": getattr(user, "avatar_url", ""),
+        "kyc_status": getattr(user, "kyc_status", "unverified"),
+        "digilocker_verified": getattr(user, "digilocker_verified", False),
         "profile_completion": compute_profile_completion(user),
     }
     if request is not None and request.session.session_key:
@@ -291,6 +294,242 @@ class RevokeOtherSessionsView(APIView):
             revoke_user_session(record, reason="signout_all")
             count += 1
         return Response({"revoked_count": count})
+
+
+class EntitlementsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.core.entitlements import get_user_entitlements
+        return Response(get_user_entitlements(request.user))
+
+
+class KycUploadView(APIView):
+    """Upload encrypted profile photo (selfie), ID front image, last 4 digits, & address."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    MAX_BASE64_LEN = 3_500_000  # ~2.5 MB binary image cap
+    ALLOWED_MIMES = {"image/jpeg", "image/png", "image/webp"}
+    MIN_PROFILE_BYTES = 5_000
+    MIN_AADHAAR_BYTES = 10_000
+
+    def _validate_image_payload(self, data_url: str, mime: str, min_bytes: int, label: str) -> str | None:
+        import base64
+
+        if not isinstance(data_url, str) or len(data_url) > self.MAX_BASE64_LEN:
+            return f"{label} must be a valid image under 2.5 MB."
+        if mime not in self.ALLOWED_MIMES:
+            return f"{label} must be JPEG, PNG, or WebP (no GIF/SVG/PDF)."
+
+        raw_b64 = data_url.split(",", 1)[1] if "," in data_url else data_url
+        try:
+            binary = base64.b64decode(raw_b64, validate=True)
+        except Exception:
+            return f"{label} contains corrupted image data."
+
+        if len(binary) < min_bytes:
+            return (
+                f"{label} looks too small or blank. Upload a clear, real photo "
+                f"(minimum {min_bytes // 1000} KB)."
+            )
+
+        is_jpeg = binary[:3] == b"\xff\xd8\xff"
+        is_png = binary[:8] == b"\x89PNG\r\n\x1a\n"
+        is_webp = binary[:4] == b"RIFF" and binary[8:12] == b"WEBP"
+        if not (is_jpeg or is_png or is_webp):
+            return f"{label} file content does not match a valid JPEG, PNG, or WebP image."
+        return None
+
+    @transaction.atomic
+    def patch(self, request):
+        import re
+        from apps.core.encryption import encrypt_text, fingerprint_value
+        from apps.notifications.services import create_notification
+
+        user = request.user
+        update_fields = []
+        human_confirmed = bool(request.data.get("human_photo_confirmed", False))
+
+        photo_data = request.data.get("profile_photo_data")
+        photo_mime = (request.data.get("profile_photo_mime") or "image/jpeg").strip().lower()[:40]
+        if photo_data:
+            if not human_confirmed:
+                return Response(
+                    {
+                        "profile_photo_data": [
+                            "Please confirm that this is a clear selfie of yourself."
+                        ]
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            err = self._validate_image_payload(
+                photo_data, photo_mime, self.MIN_PROFILE_BYTES, "Profile photo"
+            )
+            if err:
+                return Response({"profile_photo_data": [err]}, status=status.HTTP_400_BAD_REQUEST)
+            user.profile_photo_encrypted = encrypt_text(photo_data)
+            user.profile_photo_mime = photo_mime
+            update_fields.extend(["profile_photo_encrypted", "profile_photo_mime"])
+
+        aadhaar_data = request.data.get("aadhaar_front_data")
+        aadhaar_mime = (request.data.get("aadhaar_front_mime") or "image/jpeg").strip().lower()[:40]
+        if aadhaar_data:
+            if not human_confirmed:
+                return Response(
+                    {
+                        "aadhaar_front_data": [
+                            "Please confirm that this is the front side of your original ID document with your photo clearly visible."
+                        ]
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            err = self._validate_image_payload(
+                aadhaar_data, aadhaar_mime, self.MIN_AADHAAR_BYTES, "Aadhaar front photo"
+            )
+            if err:
+                return Response({"aadhaar_front_data": [err]}, status=status.HTTP_400_BAD_REQUEST)
+            user.aadhaar_front_encrypted = encrypt_text(aadhaar_data)
+            user.aadhaar_front_mime = aadhaar_mime
+            update_fields.extend(["aadhaar_front_encrypted", "aadhaar_front_mime"])
+
+        aadhaar_number = (request.data.get("aadhaar_number") or "").strip()
+        if aadhaar_number:
+            digits = re.sub(r"\D", "", aadhaar_number)
+            if len(digits) != 12:
+                return Response(
+                    {"aadhaar_number": ["Enter a valid 12-digit Aadhaar number."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            fp = fingerprint_value(digits, "aadhaar")
+            if (
+                get_user_model()
+                .objects.filter(aadhaar_fingerprint=fp)
+                .exclude(pk=user.pk)
+                .exists()
+            ):
+                return Response(
+                    {"aadhaar_number": ["This Aadhaar number is already linked to another account."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.aadhaar_fingerprint = fp
+            user.aadhaar_last_four = digits[-4:]
+            update_fields.extend(["aadhaar_fingerprint", "aadhaar_last_four"])
+
+        address = request.data.get("address")
+        if address is not None:
+            cleaned_address = str(address).strip()[:500]
+            user.address_encrypted = encrypt_text(cleaned_address) if cleaned_address else ""
+            update_fields.append("address_encrypted")
+
+        if update_fields:
+            if (
+                user.aadhaar_front_encrypted
+                and user.profile_photo_encrypted
+                and user.kyc_status == user.KycStatus.UNVERIFIED
+            ):
+                user.kyc_status = user.KycStatus.PENDING
+                update_fields.append("kyc_status")
+            user.save(update_fields=list(set(update_fields)))
+            create_notification(
+                user,
+                kind="kyc",
+                title="Verification documents updated",
+                message=f"Your profile is now {compute_profile_completion(user)['percentage']}% complete (pending verification).",
+                action_path="/settings",
+                entity_type="user",
+                entity_display_id=user.display_id,
+            )
+
+        return Response(ProfileSerializer(user).data)
+
+
+class KycPhotoView(APIView):
+    """Returns decrypted profile photo ONLY to the authenticated owner."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.core.encryption import decrypt_text
+        user = request.user
+        if not user.profile_photo_encrypted:
+            return Response({"has_photo": False, "data_url": None})
+        raw = decrypt_text(user.profile_photo_encrypted)
+        if not raw.startswith("data:"):
+            raw = f"data:{user.profile_photo_mime or 'image/jpeg'};base64,{raw}"
+        return Response({"has_photo": True, "data_url": raw})
+
+
+class DigiLockerStatusView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.features.views import is_feature_enabled
+
+        if not is_feature_enabled("digilocker", default=False):
+            return Response(
+                {"detail": "DigiLocker verification is currently disabled.", "code": "feature_disabled"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        configured = bool(
+            getattr(settings, "DIGILOCKER_CLIENT_ID", "").strip()
+            and getattr(settings, "DIGILOCKER_CLIENT_SECRET", "").strip()
+        )
+        return Response(
+            {
+                "configured": configured,
+                "verified": request.user.digilocker_verified,
+                "connected_at": request.user.digilocker_connected_at,
+                "note": (
+                    "DigiLocker OAuth is ready to verify your identity."
+                    if configured
+                    else "DigiLocker integration activates once DIGILOCKER_CLIENT_ID and DIGILOCKER_CLIENT_SECRET are configured."
+                ),
+            }
+        )
+
+
+class DigiLockerInitiateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from apps.features.views import is_feature_enabled
+
+        if not is_feature_enabled("digilocker", default=False):
+            return Response(
+                {"detail": "DigiLocker verification is currently disabled.", "code": "feature_disabled"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        client_id = getattr(settings, "DIGILOCKER_CLIENT_ID", "").strip()
+        client_secret = getattr(settings, "DIGILOCKER_CLIENT_SECRET", "").strip()
+        redirect_uri = getattr(settings, "DIGILOCKER_REDIRECT_URI", "").strip()
+        if not client_id or not client_secret:
+            return Response(
+                {
+                    "detail": (
+                        "DigiLocker is not configured on this server yet. "
+                        "You can upload your Aadhaar front photo in Profile Verification instead."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        import secrets
+        import urllib.parse
+        state = secrets.token_urlsafe(24)
+        request.session["digilocker_oauth_state"] = state
+        params = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": state,
+                "code_challenge_method": "S256",
+            }
+        )
+        return Response(
+            {
+                "authorize_url": f"https://digilocker.meripehchaan.gov.in/public/oauth2/1/authorize?{params}",
+            }
+        )
 
 
 class ProfileView(generics.RetrieveUpdateAPIView):

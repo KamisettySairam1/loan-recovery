@@ -64,6 +64,9 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
         model = MarketplacePost
         fields = [
             "id",
+            "seq_id",
+            "display_id",
+            "reaction_count",
             "record_id",
             "version_number",
             "is_latest_version",
@@ -93,6 +96,9 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "seq_id",
+            "display_id",
+            "reaction_count",
             "record_id",
             "version_number",
             "author_username",

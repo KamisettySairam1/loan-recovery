@@ -87,6 +87,8 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
         model = FinanceTransaction
         fields = [
             "id",
+            "seq_id",
+            "display_id",
             "record_id",
             "version_number",
             "is_latest_version",
@@ -117,6 +119,8 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "seq_id",
+            "display_id",
             "record_id",
             "version_number",
             "currency",

@@ -8,19 +8,40 @@ import { CommunityPage } from "../pages/CommunityPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
 import { LoansPage } from "../pages/LoansPage";
+import { MessagesPage } from "../pages/MessagesPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { PersonalFinancePage } from "../pages/PersonalFinancePage";
+import { RecoveryPage } from "../pages/RecoveryPage";
 import { ReportsPage } from "../pages/ReportsPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
 import { RemindersPage } from "../pages/RemindersPage";
+import { ReportProvider } from "../features/complaints/ReportModal";
 import { AccessPage } from "../features/authentication/pages/AccessPage";
 import { SessionProvider, useSession } from "./SessionContext";
+import { FeatureConfigProvider, useFeatureConfig } from "./FeatureConfigContext";
 import { ThemeProvider } from "./ThemeContext";
+import type { ReactNode } from "react";
 
 const appMetadata = {
   loadingLabel: "Preparing your financial space…",
 };
+
+function FeatureGate({ featureKey, children }: { featureKey: string; children: ReactNode }) {
+  const { isEnabled, getLabel } = useFeatureConfig();
+  if (!isEnabled(featureKey)) {
+    return (
+      <section className="panel" style={{ maxWidth: 640, margin: "40px auto", textAlign: "center", padding: "32px 24px" }}>
+        <p className="eyebrow">FEATURE UNAVAILABLE</p>
+        <h1 style={{ marginTop: 8 }}>{getLabel(featureKey, "This feature")} is currently turned off</h1>
+        <p className="welcome-copy" style={{ marginTop: 10 }}>
+          An administrator has temporarily disabled this module in the feature configuration. Please check back later.
+        </p>
+      </section>
+    );
+  }
+  return <>{children}</>;
+}
 
 function ProtectedApp() {
   const { user, loading } = useSession();
@@ -58,29 +79,36 @@ function App() {
   return (
     <BrowserRouter>
       <SessionProvider>
-        <ThemeProvider>
-          <CustomAlertProvider>
-            <ConfirmDialogProvider>
-              <Routes>
-                <Route path="/login" element={<AccessPage mode="login" />} />
-                <Route path="/register" element={<AccessPage mode="register" />} />
-                <Route element={<ProtectedApp />}>
-                  <Route path="/" element={<DashboardPage />} />
-                  <Route path="/transactions" element={<TransactionsPage />} />
-                  <Route path="/finance" element={<PersonalFinancePage />} />
-                  <Route path="/loans" element={<LoansPage />} />
-                  <Route path="/community" element={<CommunityPage />} />
-                  <Route path="/groups" element={<GroupsPage />} />
-                  <Route path="/reminders" element={<RemindersPage />} />
-                  <Route path="/reports" element={<ReportsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/overview" element={<Navigate to="/" replace />} />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Route>
-              </Routes>
-            </ConfirmDialogProvider>
-          </CustomAlertProvider>
-        </ThemeProvider>
+        <FeatureConfigProvider>
+          <ThemeProvider>
+            <CustomAlertProvider>
+              <ConfirmDialogProvider>
+                <ReportProvider>
+                  <Routes>
+                    <Route path="/login" element={<AccessPage mode="login" />} />
+                    <Route path="/register" element={<AccessPage mode="register" />} />
+                    <Route element={<ProtectedApp />}>
+                      <Route path="/" element={<Navigate to="/overview" replace />} />
+                      <Route path="/overview" element={<FeatureGate featureKey="overview"><DashboardPage /></FeatureGate>} />
+                      <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
+                      <Route path="/transactions" element={<FeatureGate featureKey="transactions"><TransactionsPage /></FeatureGate>} />
+                      <Route path="/finance" element={<FeatureGate featureKey="finance"><PersonalFinancePage /></FeatureGate>} />
+                      <Route path="/loans" element={<FeatureGate featureKey="loans"><LoansPage /></FeatureGate>} />
+                      <Route path="/recovery" element={<FeatureGate featureKey="recovery"><RecoveryPage /></FeatureGate>} />
+                      <Route path="/community" element={<FeatureGate featureKey="community"><CommunityPage /></FeatureGate>} />
+                      <Route path="/messages" element={<FeatureGate featureKey="messages"><MessagesPage /></FeatureGate>} />
+                      <Route path="/groups" element={<FeatureGate featureKey="groups"><GroupsPage /></FeatureGate>} />
+                      <Route path="/reminders" element={<FeatureGate featureKey="reminders"><RemindersPage /></FeatureGate>} />
+                      <Route path="/reports" element={<FeatureGate featureKey="reports"><ReportsPage /></FeatureGate>} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Route>
+                  </Routes>
+                </ReportProvider>
+              </ConfirmDialogProvider>
+            </CustomAlertProvider>
+          </ThemeProvider>
+        </FeatureConfigProvider>
       </SessionProvider>
     </BrowserRouter>
   );

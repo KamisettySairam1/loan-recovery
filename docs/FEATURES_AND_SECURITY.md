@@ -2,6 +2,8 @@
 
 This document catalogs every existing and startup feature implemented in **DhanSetu** (`loan-recovery`), including API endpoints, encryption boundaries, database schema scripts, and deployment configuration.
 
+For a complete, column-by-column PostgreSQL reference (all 43 tables, types, defaults, constraints, indexes, and ER diagram), see [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
+
 ---
 
 ## 1. Feature Catalog
@@ -87,6 +89,25 @@ This document catalogs every existing and startup feature implemented in **DhanS
 | `api/sql/inspect_dhansetu.sql` | Baseline profile/PAN, record versioning columns, lifecycle & uniqueness constraints, loan `v1` reference fix, `record_id` indexes, and composite query indexes. |
 | `api/sql/002_startup_features.sql` | Google OAuth fields, two-party transaction approval columns & `finance_tx_approval_event`, `portfolio_profile`, `marketplace_post`, `direct_conversation`, `direct_message`, `marketplace_audit_event`, `communication_log`, and `assistant_message`. |
 | `api/sql/003_session_and_generic_finance.sql` | `user_session` table for device tracking/auto-expiry/security + widened generic category & type columns. |
+| `api/sql/004_enterprise_features.sql` | Notifications (`notification`), Recovery Agents (`recovery_*`), dedicated Redis-ready Messaging (`chat_thread`, `chat_message`), Complaints (`user_report`), encrypted KYC photo/Aadhaar/address & DigiLocker fields, and sequential display IDs (`CU`, `RA`, `RR`, `AG`, `P`, `TX`, `NT`, `TH`, `MSG`, `RP`). |
+| `api/sql/005_feature_config.sql` | DB-driven feature flags & UI metadata table (`app_feature`) seeded idempotently (`ON CONFLICT (feature_key) DO NOTHING`) with all configurable feature rows. |
+| `api/sql/006_digilocker_feature_flag.sql` | Adds the `digilocker` row to `app_feature` with `is_enabled = FALSE` so DigiLocker code stays active/ready while disabled at runtime from DB. |
+
+### Enterprise Features (A–H)
+- **A) Notifications (`apps.notifications`)**: Stored in `notification` linked to `accounts_user`, unread badge in the Fuse-style header, click-to-read / mark-all-seen resets badge count.
+- **B) Recovery Agents (`apps.recovery`, `/recovery`)**: Post recovery requests offering e.g. 2–3% commission, agent applications (`RA00001`), mutual agreements (`AG00001`), status tracking (`open` → `agent_assigned` → `in_progress` → `recovered`), audit log, and encrypted proposals/notes.
+- **C) Fuse-Style Full-Width Header Navigation**: Removed left sidebar completely; top header has `Overview` (direct link) + module dropdowns with icons (`Finance`, `Lending & Recovery`, `Community`, `Tools`) + Notification bell + Report icon + Theme toggle + Profile menu at the far right.
+- **D) Strengthened Profile & KYC Verification**: Encrypted profile photo, Aadhaar front image (address proof) with human-photo checks (magic bytes, resolution/aspect ratio, canvas luminance variance, native `FaceDetector`, required confirmation), Aadhaar fingerprint/last-4, encrypted residential address, and server-enforced **90% completion gate** before posting or entering recovery agreements. *(DigiLocker OAuth code is live and uncommented, gated by `app_feature` key `digilocker`, currently `is_enabled = FALSE` in PostgreSQL.)*
+- **E) Sequential Numeric & Display IDs**: `CU00001` (customers), `RA00001` (agents), `RR00001` (recovery requests), `AG00001` (agreements), `P000001` (posts), `TX000001` (transactions), `NT000001` (notifications), `TH00001` / `MSG000001` (messaging), `RP00001` (complaints).
+- **F) Subscription Entitlements Foundation**: `apps/core/entitlements.py` + `GET /api/v1/auth/entitlements/` (everything currently FREE early access; ready to bind to plans/billing later).
+- **G) Dedicated Messaging (`apps.messaging`, `/messages`)**: Text-only encrypted 1:1 threads/messages with optional Redis pub/sub (`REDIS_URL`) and seamless PostgreSQL polling fallback for Vercel serverless.
+- **H) Complaints & Discrepancy Reporting (`apps.complaints`)**: Persistent header icon + hover flag icons on posts, calculation cards, and recovery items opening a rich modal (category, severity, description, additional points, encrypted at rest, tracked via `RP00001`).
+- **I) DB-Driven Feature Flags & UI Metadata (`apps.features`, `app_feature`)**:
+  - Stores `feature_key`, `module_key`, `is_enabled`, `is_public`, `sort_order`, and JSON `config` (`display_name`, `module_label`, `route`, `icon`, `eyebrow`, `title`, `description`, `subtitle`, `create_label`, `fab_label`, `tagline`, `copyright`, etc.).
+  - Changing a page name, icon, description, or toggling `is_enabled = false` in PostgreSQL updates the header navigation, routes, footer, AI drawer, and page headings with **zero code redeploy**.
+  - Endpoint: `GET /api/v1/features/` (anonymous callers receive only `is_public = true` rows such as `brand` and `google_auth`; authenticated callers receive all rows).
+  - Safe fallbacks exist on both backend (`api/apps/features/defaults.py`) and frontend (`web/src/app/FeatureConfigContext.tsx`) so missing JSON keys, missing rows, or DB outages never break the app.
+  - Seed command: `python manage.py seed_features` (idempotent; preserves existing DB customizations).
 
 Both scripts are wrapped in `BEGIN; ... COMMIT;` and are fully **idempotent** (safe to rerun).
 
@@ -100,6 +121,11 @@ Both scripts are wrapped in `BEGIN; ... COMMIT;` and are fully **idempotent** (s
 - `marketplace`: `0001_initial`
 - `communications`: `0001_initial`
 - `assistant`: `0001_initial`
+- `notifications`: `0001_initial`
+- `recovery`: `0001_initial`
+- `messaging`: `0001_initial`
+- `complaints`: `0001_initial`
+- `features`: `0001_initial`
 
 ---
 

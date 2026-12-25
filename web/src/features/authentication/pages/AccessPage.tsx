@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useFeatureConfig } from "../../../app/FeatureConfigContext";
 import { useSession } from "../../../app/SessionContext";
 import { FormField } from "../../../components/ui/FormField";
 import { ApiError } from "../../../shared/api";
@@ -87,6 +88,12 @@ function GoogleLogo() {
 
 export function AccessPage({ mode }: AccessPageProps) {
   const { user, login, loginWithGoogle, register, error, loading } = useSession();
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const brandMeta = getMeta("brand");
+  const brandName = String(brandMeta.display_name || "DhanSetu");
+  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const googleAuthEnabled = isEnabled("google_auth");
+  const googleAuthLabel = String(getMeta("google_auth").display_name || "Continue with Google");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -104,6 +111,14 @@ export function AccessPage({ mode }: AccessPageProps) {
   const page = copy[mode];
 
   useEffect(() => {
+    setUsername("");
+    setEmail("");
+    setPassword("");
+    setFieldErrors({});
+    setDeviceConflict(null);
+  }, [mode]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void fetchGoogleAuthConfig(controller.signal).then(
       (config) => setGoogleConfig(config),
@@ -117,7 +132,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       return;
     }
 
-    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/";
+    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
     let active = true;
 
     const renderGoogleButton = () => {
@@ -191,7 +206,7 @@ export function AccessPage({ mode }: AccessPageProps) {
     };
   }, [googleConfig, location.state, loginWithGoogle, navigate]);
 
-  if (!loading && user) return <Navigate to="/" replace />;
+  if (!loading && user) return <Navigate to="/overview" replace />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -204,7 +219,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       } else {
         await register({ username, email, password });
       }
-      const redirectTo = (location.state as { from?: string } | null)?.from ?? "/";
+      const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
       navigate(redirectTo, { replace: true });
     } catch (requestError) {
       if (requestError instanceof ApiError) {
@@ -229,7 +244,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   async function replaceOldestAndContinue() {
     if (!deviceConflict) return;
     setSubmitting(true);
-    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/";
+    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
     try {
       if (deviceConflict.pendingGoogleCredential) {
         await loginWithGoogle(deviceConflict.pendingGoogleCredential, true);
@@ -246,12 +261,12 @@ export function AccessPage({ mode }: AccessPageProps) {
   return (
     <main className="access-page">
       <section className="access-card ds-fade-up">
-        <Link className="brand access-brand" to="/">
-          <span className="brand-mark">D</span>
-          <span>DhanSetu</span>
+        <Link className="brand access-brand" to="/overview">
+          <span className="brand-mark">{brandMark}</span>
+          <span>{brandName}</span>
         </Link>
         <p className="eyebrow">{page.eyebrow}</p>
-        <h1>{page.title}</h1>
+        <h1>{mode === "login" ? `Sign in to ${brandName}` : page.title}</h1>
         <p className="access-description">{page.description}</p>
         {error && <div className="inline-alert" role="alert">{error}</div>}
         {deviceConflict && (
@@ -273,11 +288,15 @@ export function AccessPage({ mode }: AccessPageProps) {
             </button>
           </div>
         )}
-        <form className="access-form" onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className="access-form"
+          autoComplete="off"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <FormField
             id="username"
             label="Username"
-            autoComplete="username"
+            autoComplete="off"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             error={fieldErrors.username}
@@ -288,7 +307,7 @@ export function AccessPage({ mode }: AccessPageProps) {
               id="email"
               label="Email address"
               type="email"
-              autoComplete="email"
+              autoComplete="off"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               error={fieldErrors.email}
@@ -299,7 +318,7 @@ export function AccessPage({ mode }: AccessPageProps) {
             id="password"
             label="Password"
             type="password"
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             error={fieldErrors.password}
@@ -320,30 +339,34 @@ export function AccessPage({ mode }: AccessPageProps) {
           </button>
         </form>
 
-        <div className="auth-divider" aria-hidden="true">or</div>
-        <div className="google-signin-section">
-          {googleConfig?.enabled ? (
-            <div className="google-button-container" ref={googleButtonRef} />
-          ) : (
-            <>
-              <button
-                className="google-fallback-button"
-                type="button"
-                disabled
-                title="Configure GOOGLE_OAUTH_CLIENT_ID on the API to enable Google sign-in."
-              >
-                <GoogleLogo />
-                <span>Continue with Google</span>
-              </button>
-              <p className="google-setup-hint">
-                Google sign-in activates once <code>GOOGLE_OAUTH_CLIENT_ID</code> is set in the API environment.
-              </p>
-            </>
-          )}
-        </div>
+        {googleAuthEnabled && (
+          <>
+            <div className="auth-divider" aria-hidden="true">or</div>
+            <div className="google-signin-section">
+              {googleConfig?.enabled ? (
+                <div className="google-button-container" ref={googleButtonRef} />
+              ) : (
+                <>
+                  <button
+                    className="google-fallback-button"
+                    type="button"
+                    disabled
+                    title="Configure GOOGLE_OAUTH_CLIENT_ID on the API to enable Google sign-in."
+                  >
+                    <GoogleLogo />
+                    <span>{googleAuthLabel}</span>
+                  </button>
+                  <p className="google-setup-hint">
+                    Google sign-in activates once <code>GOOGLE_OAUTH_CLIENT_ID</code> is set in the API environment.
+                  </p>
+                </>
+              )}
+            </div>
+          </>
+        )}
 
         <p className="access-switch">
-          {page.switchText} <Link to={page.switchPath}>{page.switchLabel}</Link>
+          {mode === "login" ? `New to ${brandName}?` : page.switchText} <Link to={page.switchPath}>{page.switchLabel}</Link>
         </p>
       </section>
     </main>

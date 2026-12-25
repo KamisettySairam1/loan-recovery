@@ -18,16 +18,16 @@ export function FormField({
   ...inputProps
 }: FormFieldProps) {
   return (
-    <label className="form-field" htmlFor={id}>
-      <span className="form-field-label">
+    <div className="form-field">
+      <label className="form-field-label" htmlFor={id}>
         <AppTooltip content={tooltip}>
           <span className={tooltip ? "field-label-tooltip" : undefined}>{label}</span>
         </AppTooltip>
         {inputProps.required && <span aria-hidden="true" className="required-mark"> *</span>}
-      </span>
+      </label>
       {children ?? <input {...inputProps} id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />}
       {error && <span className="form-field-error" id={`${id}-error`}>{error}</span>}
-    </label>
+    </div>
   );
 }
 

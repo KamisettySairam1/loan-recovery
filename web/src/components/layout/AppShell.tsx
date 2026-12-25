@@ -1,39 +1,32 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { FloatingAiAssistant } from "../../features/assistant/FloatingAiAssistant";
 import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
-import { Sidebar } from "./Sidebar";
-import { TopBar } from "./TopBar";
+import { HeaderNav } from "./HeaderNav";
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => window.localStorage.getItem("dhansetu-sidebar-collapsed") === "true",
-  );
-
-  function toggleSidebar() {
-    setSidebarCollapsed((collapsed) => {
-      const next = !collapsed;
-      window.localStorage.setItem("dhansetu-sidebar-collapsed", String(next));
-      return next;
-    });
-  }
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const brand = getMeta("brand");
+  const brandName = String(brand.display_name || "DhanSetu");
+  const tagline = String(brand.tagline || "Your money. Your trust. Your control.");
+  const copyright = String(brand.copyright || "© 2027 Yukti Genesis. All rights reserved.");
 
   return (
-    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
-      <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+    <div className="app-shell fuse-shell">
+      <HeaderNav />
       <main className="main-content">
-        <TopBar />
         <div className="page-content">
           <ProfileCompletionBanner />
           {children}
         </div>
         <footer className="app-footer">
           <div className="app-footer-content">
-            <span>DhanSetu <span aria-hidden="true">·</span> Your money. Your trust. Your control.</span>
-            <span>© 2027 Yukti Genesis. All rights reserved.</span>
+            <span>{brandName} <span aria-hidden="true">·</span> {tagline}</span>
+            <span>{copyright}</span>
           </div>
         </footer>
       </main>
-      <FloatingAiAssistant />
+      {isEnabled("ai_assistant") && <FloatingAiAssistant />}
     </div>
   );
 }

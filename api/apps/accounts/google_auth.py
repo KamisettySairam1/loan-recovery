@@ -6,7 +6,7 @@ import urllib.parse
 import urllib.request
 
 from django.conf import settings
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
@@ -90,13 +90,16 @@ def generate_unique_username(user_model, email: str) -> str:
 
 
 PROFILE_COMPLETION_FIELDS = (
-    ("first_name", "First name", 15),
-    ("last_name", "Last name", 10),
-    ("email", "Email address", 15),
-    ("mobile_number", "Mobile number", 15),
-    ("annual_gross_income", "Annual gross income", 15),
-    ("monthly_take_home_income", "Monthly take-home pay", 15),
+    ("first_name", "First name", 8),
+    ("last_name", "Last name", 7),
+    ("email", "Email address", 10),
+    ("mobile_number", "Mobile number", 10),
+    ("annual_gross_income", "Annual gross income", 10),
+    ("monthly_take_home_income", "Monthly take-home pay", 10),
     ("has_pan", "PAN verification", 15),
+    ("has_profile_photo", "Profile picture", 10),
+    ("has_aadhaar_front", "Aadhaar front photo", 15),
+    ("address", "Residential address", 5),
 )
 
 
@@ -106,7 +109,13 @@ def compute_profile_completion(user) -> dict:
     missing_fields = []
     for key, label, weight in PROFILE_COMPLETION_FIELDS:
         if key == "has_pan":
-            present = bool(user.pan_encrypted)
+            present = bool(getattr(user, "pan_encrypted", ""))
+        elif key == "has_profile_photo":
+            present = bool(getattr(user, "profile_photo_encrypted", ""))
+        elif key == "has_aadhaar_front":
+            present = bool(getattr(user, "aadhaar_front_encrypted", ""))
+        elif key == "address":
+            present = bool(getattr(user, "address_encrypted", ""))
         elif key in ("annual_gross_income", "monthly_take_home_income"):
             present = getattr(user, key, None) is not None
         else:
@@ -117,10 +126,27 @@ def compute_profile_completion(user) -> dict:
         else:
             missing_fields.append({"key": key, "label": label, "weight": weight})
 
+    required_pct = getattr(settings, "PROFILE_ACTION_MIN_COMPLETION", 90)
     return {
         "percentage": completed_weight,
         "completed_count": completed_count,
         "total_count": len(PROFILE_COMPLETION_FIELDS),
         "missing_fields": missing_fields,
         "is_complete": completed_weight == 100,
+        "meets_action_threshold": completed_weight >= required_pct,
+        "required_for_actions": required_pct,
     }
+
+
+def enforce_profile_completion_for_action(user, action_label: str = "this action") -> None:
+    completion = compute_profile_completion(user)
+    required = completion["required_for_actions"]
+    if completion["percentage"] < required:
+        missing = ", ".join(item["label"] for item in completion["missing_fields"][:4])
+        raise PermissionDenied(
+            detail=(
+                f"Complete at least {required}% of your profile before {action_label} "
+                f"(currently {completion['percentage']}%). Missing: {missing}."
+            ),
+            code="profile_incomplete",
+        )

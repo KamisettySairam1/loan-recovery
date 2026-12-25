@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
 import {
   askAssistant,
@@ -19,6 +20,11 @@ const quickPrompts = [
 
 export function FloatingAiAssistant() {
   const { csrfToken } = useSession();
+  const { getMeta } = useFeatureConfig();
+  const aiMeta = getMeta("ai_assistant");
+  const aiName = String(aiMeta.display_name || "DhanSetu AI");
+  const aiFabLabel = String(aiMeta.fab_label || "AI Monitor");
+  const aiSubtitle = String(aiMeta.subtitle || "Live financial engine + investment monitor");
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"chat" | "monitor">("chat");
   const [insights, setInsights] = useState<AssistantInsights | null>(null);
@@ -73,14 +79,14 @@ export function FloatingAiAssistant() {
   return (
     <>
       {open && (
-        <aside className="ai-drawer" aria-label="DhanSetu AI Assistant">
+        <aside className="ai-drawer" aria-label={`${aiName} Assistant`}>
           <div className="ai-drawer-header">
             <div>
-              <h3>DhanSetu AI</h3>
+              <h3>{aiName}</h3>
               <p>
                 {insights?.llm_configured
                   ? "Connected LLM + live investment monitor"
-                  : "Live financial engine + investment monitor"}
+                  : aiSubtitle}
               </p>
             </div>
             <button
@@ -208,10 +214,10 @@ export function FloatingAiAssistant() {
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        aria-label="Open DhanSetu AI assistant"
+        aria-label={`Open ${aiName} assistant`}
       >
         <span aria-hidden="true">✦</span>
-        <span>AI Monitor</span>
+        <span>{aiFabLabel}</span>
         {(insights?.alert_count ?? 0) > 0 && (
           <span className="ai-fab-badge">{insights?.alert_count}</span>
         )}

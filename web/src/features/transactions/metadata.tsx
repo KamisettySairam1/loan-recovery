@@ -64,7 +64,12 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
     tooltip: "A short note to help you recognize this record.",
     render: (transaction) => (
       <>
-        <strong>{transaction.description}</strong>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          {transaction.display_id && (
+            <span className="display-id-pill">{transaction.display_id}</span>
+          )}
+          <strong>{transaction.description}</strong>
+        </div>
         {transaction.counterparty_name && (
           <span className="tx-counterparty-line">
             {transaction.is_owner === false

@@ -57,6 +57,13 @@ class User(AbstractUser):
         GOOGLE = "google", "Google"
         BOTH = "both", "Password & Google"
 
+    class KycStatus(models.TextChoices):
+        UNVERIFIED = "unverified", "Unverified"
+        PENDING = "pending", "Pending review"
+        VERIFIED = "verified", "Verified"
+        REJECTED = "rejected", "Rejected"
+
+    display_id = models.CharField(max_length=24, blank=True, default="", db_index=True)
     mobile_number = models.CharField(max_length=20, blank=True)
     annual_gross_income = models.DecimalField(
         max_digits=14,
@@ -78,6 +85,27 @@ class User(AbstractUser):
         editable=False,
     )
     pan_last_four = models.CharField(max_length=4, blank=True, editable=False)
+    # Encrypted profile picture & Aadhaar front photo (address proof)
+    profile_photo_encrypted = models.TextField(blank=True, default="", editable=False)
+    profile_photo_mime = models.CharField(max_length=40, blank=True, default="")
+    aadhaar_front_encrypted = models.TextField(blank=True, default="", editable=False)
+    aadhaar_front_mime = models.CharField(max_length=40, blank=True, default="")
+    aadhaar_last_four = models.CharField(max_length=4, blank=True, default="", editable=False)
+    aadhaar_fingerprint = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        editable=False,
+    )
+    address_encrypted = models.TextField(blank=True, default="", editable=False)
+    kyc_status = models.CharField(
+        max_length=20,
+        choices=KycStatus.choices,
+        default=KycStatus.UNVERIFIED,
+    )
+    digilocker_verified = models.BooleanField(default=False)
+    digilocker_reference = models.CharField(max_length=120, blank=True, default="")
+    digilocker_connected_at = models.DateTimeField(null=True, blank=True)
     google_sub = models.CharField(
         max_length=255,
         blank=True,
@@ -107,6 +135,11 @@ class User(AbstractUser):
                 condition=Q(google_sub__isnull=False),
                 name="accounts_unique_google_sub",
             ),
+            models.UniqueConstraint(
+                fields=["aadhaar_fingerprint"],
+                condition=Q(aadhaar_fingerprint__isnull=False),
+                name="accounts_unique_aadhaar_fp",
+            ),
             models.CheckConstraint(
                 condition=(
                     (Q(annual_gross_income__isnull=True) | Q(annual_gross_income__gte=0))
@@ -126,3 +159,6 @@ class User(AbstractUser):
             if update_fields is not None:
                 kwargs["update_fields"] = set(update_fields) | {"is_active"}
         super().save(*args, **kwargs)
+        if self.pk and not self.display_id:
+            self.display_id = f"CU{self.pk:05d}"
+            super().save(update_fields=["display_id"])

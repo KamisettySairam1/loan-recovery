@@ -47,6 +47,9 @@ class MarketplacePost(VersionedRecord):
         NOT_SPECIFIED = "not_specified", "Not specified"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    seq_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True, editable=False)
+    display_id = models.CharField(max_length=24, blank=True, default="", db_index=True)
+    reaction_count = models.PositiveIntegerField(default=0)
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -123,6 +126,14 @@ class MarketplacePost(VersionedRecord):
             ),
             *versioned_record_constraints("marketplace_post"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.seq_id is None and self.version_number == 1 and not self.display_id:
+            from apps.core.identifiers import next_seq_and_display_id
+            self.seq_id, self.display_id = next_seq_and_display_id(
+                MarketplacePost, "P", pad=6
+            )
+        super().save(*args, **kwargs)
 
 
 class DirectConversation(models.Model):

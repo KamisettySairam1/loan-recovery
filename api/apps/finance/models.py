@@ -59,6 +59,8 @@ class FinanceTransaction(VersionedRecord):
         REJECTED = "rejected", "Rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    seq_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True, editable=False)
+    display_id = models.CharField(max_length=24, blank=True, default="", db_index=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -131,6 +133,14 @@ class FinanceTransaction(VersionedRecord):
             ),
             *versioned_record_constraints("finance_transaction"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.seq_id is None and self.version_number == 1 and not self.display_id:
+            from apps.core.identifiers import next_seq_and_display_id
+            self.seq_id, self.display_id = next_seq_and_display_id(
+                FinanceTransaction, "TX", pad=6
+            )
+        super().save(*args, **kwargs)
 
 
 class TransactionApprovalEvent(models.Model):

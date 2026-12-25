@@ -6,6 +6,8 @@ export type ProfileCompletion = {
   total_count: number;
   missing_fields: Array<{ key: string; label: string; weight: number }>;
   is_complete: boolean;
+  meets_action_threshold?: boolean;
+  required_for_actions?: number;
 };
 
 export type GoogleAuthConfig = {
@@ -15,10 +17,13 @@ export type GoogleAuthConfig = {
 
 export type AuthenticatedUser = {
   authenticated: true;
+  display_id?: string;
   username: string;
   display_name: string;
   auth_provider?: string;
   avatar_url?: string;
+  kyc_status?: string;
+  digilocker_verified?: boolean;
   profile_completion?: ProfileCompletion;
 };
 
@@ -64,6 +69,7 @@ export type RegistrationDetails = Credentials & {
 };
 
 export type UserProfile = {
+  display_id?: string;
   username: string;
   email: string;
   first_name: string;
@@ -73,6 +79,12 @@ export type UserProfile = {
   monthly_take_home_income: string | null;
   pan_masked: string | null;
   has_pan: boolean;
+  has_profile_photo?: boolean;
+  has_aadhaar_front?: boolean;
+  aadhaar_masked?: string | null;
+  address_preview?: string;
+  kyc_status?: string;
+  digilocker_verified?: boolean;
   auth_provider?: string;
   avatar_url?: string;
   profile_completion?: ProfileCompletion;
@@ -80,9 +92,21 @@ export type UserProfile = {
 
 export type ProfileChanges = Omit<
   UserProfile,
-  "pan_masked" | "has_pan" | "auth_provider" | "avatar_url" | "profile_completion"
+  | "display_id"
+  | "pan_masked"
+  | "has_pan"
+  | "has_profile_photo"
+  | "has_aadhaar_front"
+  | "aadhaar_masked"
+  | "address_preview"
+  | "kyc_status"
+  | "digilocker_verified"
+  | "auth_provider"
+  | "avatar_url"
+  | "profile_completion"
 > & {
   pan_number?: string;
+  address?: string;
 };
 
 export type PasswordChanges = {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { ComboField, FormField, SelectField } from "../components/ui/FormField";
 import { FinanceRecordManager } from "../features/personal-finance/components/FinanceRecordManager";
 import * as financeApi from "../features/personal-finance/api";
@@ -65,6 +66,8 @@ const assetNotes = "Record assets not already included in your account balances.
 const liabilityNotes = "Avoid duplicating amounts already tracked in the Loans page.";
 
 export function PersonalFinancePage() {
+  const { getMeta } = useFeatureConfig();
+  const meta = getMeta("finance");
   const [activeSection, setActiveSection] = useState<FinanceSectionId>("assets");
   const emptyState = financeEmptyStates[activeSection];
   const section = financeSections.find((item) => item.id === activeSection) ?? financeSections[0];
@@ -73,9 +76,9 @@ export function PersonalFinancePage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{personalFinancePage.eyebrow}</p>
-          <h1>{personalFinancePage.title}</h1>
-          <p className="welcome-copy">{personalFinancePage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || personalFinancePage.eyebrow)}</p>
+          <h1>{String(meta.title || personalFinancePage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || personalFinancePage.description)}</p>
         </div>
       </section>
 

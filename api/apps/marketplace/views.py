@@ -4,6 +4,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -71,6 +72,8 @@ class MarketplacePostViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        from apps.accounts.google_auth import enforce_profile_completion_for_action
+        enforce_profile_completion_for_action(self.request.user, "publishing a community post")
         post = serializer.save(
             author=self.request.user,
             is_active=True,
@@ -83,6 +86,29 @@ class MarketplacePostViewSet(viewsets.ModelViewSet):
             action="created",
             new_state=self._snapshot(post),
         )
+
+    @action(detail=True, methods=["post"], url_path="react")
+    @transaction.atomic
+    def react(self, request, pk=None):
+        from django.db.models import F
+        from apps.notifications.services import create_notification
+
+        post = self.get_object()
+        MarketplacePost.objects.filter(pk=post.pk).update(
+            reaction_count=F("reaction_count") + 1
+        )
+        post.refresh_from_db(fields=["reaction_count"])
+        if post.author_id != request.user.id:
+            create_notification(
+                post.author,
+                kind="post_reaction",
+                title=f"New interest on {post.display_id}",
+                message=f"{request.user.get_full_name() or request.user.username} reacted to \"{post.title}\".",
+                action_path="/community",
+                entity_type="post",
+                entity_display_id=post.display_id,
+            )
+        return Response({"id": str(post.id), "display_id": post.display_id, "reaction_count": post.reaction_count})
 
     @transaction.atomic
     def perform_update(self, serializer):

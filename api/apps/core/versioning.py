@@ -97,6 +97,8 @@ def clone_version_row(instance, **changes):
     next_record._state.db = None
     next_record.record_id = instance.record_id
     next_record.version_number = instance.version_number + 1
+    if hasattr(next_record, "seq_id") and next_record.version_number > 1:
+        next_record.seq_id = None
     next_record.is_active = True
     next_record.is_current = True
     next_record.is_deleted = False

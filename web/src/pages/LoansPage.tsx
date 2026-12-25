@@ -9,6 +9,7 @@ import {
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
+import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import { formatMoney } from "../shared/formatters";
@@ -43,6 +44,9 @@ const formMetadata = {
 
 export function LoansPage() {
   const { csrfToken } = useSession();
+  const { getMeta, isEnabled } = useFeatureConfig();
+  const meta = getMeta("loans");
+  const emailWhatsappEnabled = isEnabled("email_whatsapp");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [loans, setLoans] = useState<LoanRecord[]>([]);
@@ -133,13 +137,13 @@ export function LoansPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{loanPage.eyebrow}</p>
-          <h1>{loanPage.title}</h1>
-          <p className="welcome-copy">{loanPage.description}</p>
+          <p className="eyebrow">{String(meta.eyebrow || loanPage.eyebrow)}</p>
+          <h1>{String(meta.title || loanPage.title)}</h1>
+          <p className="welcome-copy">{String(meta.subtitle || meta.description || loanPage.description)}</p>
         </div>
         {!showForm && (
           <button className="primary-button page-action" type="button" onClick={() => setShowForm(true)}>
-            <span aria-hidden="true">+</span> {loanPage.createLabel}
+            <span aria-hidden="true">+</span> {String(meta.create_label || loanPage.createLabel)}
           </button>
         )}
       </section>
@@ -214,13 +218,15 @@ export function LoansPage() {
               label: "Actions",
               render: (loan) => (
                 <div className="row-actions">
-                  <button
-                    className="row-action-button"
-                    type="button"
-                    onClick={() => setNotifyLoan(loan)}
-                  >
-                    Remind
-                  </button>
+                  {emailWhatsappEnabled && (
+                    <button
+                      className="row-action-button"
+                      type="button"
+                      onClick={() => setNotifyLoan(loan)}
+                    >
+                      Remind
+                    </button>
+                  )}
                   <LifecycleRowActions
                     record={loan}
                     disabled={updatingId !== null || deletingId !== null}
