@@ -162,7 +162,9 @@ export function UpdatePrompt() {
     void checkForUpdate(true);
 
     const timer = window.setInterval(() => {
-      void checkForUpdate();
+      if (document.visibilityState === "visible") {
+        void checkForUpdate();
+      }
     }, CHECK_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
@@ -171,7 +173,9 @@ export function UpdatePrompt() {
       }
     };
     const handleFocus = () => {
-      void checkForUpdate();
+      if (document.visibilityState === "visible") {
+        void checkForUpdate();
+      }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
