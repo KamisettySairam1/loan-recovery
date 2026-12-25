@@ -29,25 +29,34 @@ if (!fs.existsSync(indexFile)) {
   process.exit(1);
 }
 
-const builtAt = new Date().toISOString();
+const timestamp = Date.now(); // 13-digit Unix epoch ms
+const builtAt = new Date(timestamp).toISOString();
 const shortHash = crypto.randomBytes(4).toString("hex");
-const buildId = `${builtAt.replace(/[-:.]/g, "").slice(0, 15)}-${shortHash}`;
+const buildId = `${timestamp}-${shortHash}`;
 
 let html = fs.readFileSync(indexFile, "utf-8");
-const metaTag = `<meta name="app-build-id" content="${buildId}" />`;
-if (html.includes('name="app-build-id"')) {
-  html = html.replace(/<meta\s+name="app-build-id"\s+content="[^"]*"\s*\/?>/, metaTag);
+const tsTag = `<meta name="app-build-timestamp" content="${timestamp}" />`;
+const idTag = `<meta name="app-build-id" content="${buildId}" />`;
+
+if (html.includes('name="app-build-timestamp"')) {
+  html = html.replace(/<meta\s+name="app-build-timestamp"\s+content="[^"]*"\s*\/?>/, tsTag);
 } else {
-  html = html.replace("</head>", `    ${metaTag}\n  </head>`);
+  html = html.replace("</head>", `    ${tsTag}\n  </head>`);
 }
 
-// Update root dist/index.html with the stamped build ID
+if (html.includes('name="app-build-id"')) {
+  html = html.replace(/<meta\s+name="app-build-id"\s+content="[^"]*"\s*\/?>/, idTag);
+} else {
+  html = html.replace("</head>", `    ${idTag}\n  </head>`);
+}
+
+// Update root dist/index.html with stamped 13-digit epoch timestamp & buildId
 fs.writeFileSync(indexFile, html, "utf-8");
 
 // Emit dist/version.json for runtime deployment detection
 fs.writeFileSync(
   path.join(distDir, "version.json"),
-  JSON.stringify({ buildId, builtAt }, null, 2) + "\n",
+  JSON.stringify({ timestamp, buildId, builtAt }, null, 2) + "\n",
   "utf-8",
 );
 
@@ -59,4 +68,4 @@ for (const route of SPA_ROUTES) {
 }
 fs.writeFileSync(path.join(distDir, "404.html"), html, "utf-8");
 
-console.log(`Generated version.json (${buildId}), 14 SPA route entry files, and 404.html`);
+console.log(`Generated version.json (timestamp=${timestamp}, buildId=${buildId}), 14 SPA route files, and 404.html`);

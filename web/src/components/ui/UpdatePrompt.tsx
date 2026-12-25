@@ -2,50 +2,66 @@ import { useCallback, useEffect, useState } from "react";
 import { useModalScrollLock } from "./useModalScrollLock";
 
 const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes
-const SEEN_BUILD_KEY = "dhansetu-seen-build-id";
+const SEEN_TS_KEY = "dhansetu-seen-build-ts";
 
 type VersionPayload = {
+  timestamp?: number;
   buildId?: string;
   builtAt?: string;
 };
 
-function getRunningBuildId(): string | null {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="app-build-id"]');
-  const value = meta?.content?.trim();
-  return value ? value : null;
+function getRunningBuildTimestamp(): number | null {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="app-build-timestamp"]');
+  const raw = meta?.content?.trim();
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
 }
 
-function getSeenBuildId(): string | null {
+function getSeenBuildTimestamp(): number {
   try {
-    return window.sessionStorage.getItem(SEEN_BUILD_KEY);
+    const raw = window.sessionStorage.getItem(SEEN_TS_KEY);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   } catch {
-    return null;
+    return 0;
   }
 }
 
-function setSeenBuildId(buildId: string) {
+function setSeenBuildTimestamp(ts: number) {
   try {
-    window.sessionStorage.setItem(SEEN_BUILD_KEY, buildId);
+    window.sessionStorage.setItem(SEEN_TS_KEY, String(ts));
   } catch {
     // Ignore storage errors in private/restricted browsers
   }
 }
 
+function extractServerTimestamp(payload: VersionPayload): number | null {
+  if (typeof payload.timestamp === "number" && Number.isFinite(payload.timestamp) && payload.timestamp > 0) {
+    return payload.timestamp;
+  }
+  if (typeof payload.builtAt === "string") {
+    const parsed = Date.parse(payload.builtAt);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
 /**
- * Simple, predictable deployment update checker:
- * 1. Polls /version.json every 2 minutes, on tab visibility change (returning
- *    to this tab), and on window focus.
- * 2. Compares the server's buildId against this tab's running buildId
- *    (<meta name="app-build-id">).
- * 3. If it differs AND we have not already prompted for this buildId in this
- *    tab, shows a centered popup modal with "Continue" and "Refresh" (clicking
- *    outside the popup acts as "Continue") and records this buildId as seen so
- *    subsequent polls/refreshes will not re-show the same notification.
+ * Deployment update detector using 13-digit Unix epoch timestamps (ms):
+ * 1. Polls /version.json?t=<now> on load, every 2 minutes, when returning to
+ *    the tab (visibilitychange), and on window focus.
+ * 2. Strictly checks latestTs > currentTs && latestTs > seenTs so an older
+ *    cached response can NEVER trigger a false popup.
+ * 3. Once shown, immediately stores seenTs = latestTs so subsequent polls or
+ *    refreshes do not repeat the popup for the same deployment.
  */
 export function UpdatePrompt() {
-  const [popupBuildId, setPopupBuildId] = useState<string | null>(null);
+  const [popupTimestamp, setPopupTimestamp] = useState<number | null>(null);
 
-  // Clean up temporary ?_v= cache-bust param after clicking Refresh.
+  // Strip temporary ?_v= cache-bust parameter after clicking Refresh.
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.has("_v")) {
@@ -55,8 +71,8 @@ export function UpdatePrompt() {
   }, []);
 
   const checkForUpdate = useCallback(async () => {
-    const currentBuildId = getRunningBuildId();
-    if (!currentBuildId) return;
+    const currentTs = getRunningBuildTimestamp();
+    if (!currentTs) return;
 
     try {
       const response = await fetch(`/version.json?t=${Date.now()}`, {
@@ -66,24 +82,25 @@ export function UpdatePrompt() {
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("json")) return;
       const data = (await response.json()) as VersionPayload;
-      const latestBuildId = data?.buildId?.trim();
-      if (!latestBuildId) return;
+      const latestTs = extractServerTimestamp(data);
+      if (!latestTs) return;
 
-      // Matches our running build: record as seen and stay silent.
-      if (latestBuildId === currentBuildId) {
-        setSeenBuildId(latestBuildId);
+      const seenTs = getSeenBuildTimestamp();
+
+      // Up to date (or server response is older): sync baseline and stay silent.
+      if (latestTs <= currentTs) {
+        if (currentTs > seenTs) setSeenBuildTimestamp(currentTs);
         return;
       }
 
-      // Already notified (or refreshed into) this exact build: don't show again.
-      if (latestBuildId === getSeenBuildId()) {
+      // Already notified (or refreshed) for this timestamp: do not repeat.
+      if (latestTs <= seenTs) {
         return;
       }
 
-      // New deployment detected: mark as seen immediately so future polls won't
-      // repeat the same popup, and display the centered modal.
-      setSeenBuildId(latestBuildId);
-      setPopupBuildId(latestBuildId);
+      // Newer deployment detected: update seen timestamp immediately and open popup.
+      setSeenBuildTimestamp(latestTs);
+      setPopupTimestamp(latestTs);
     } catch {
       // Ignore transient network errors silently.
     }
@@ -115,22 +132,22 @@ export function UpdatePrompt() {
     };
   }, [checkForUpdate]);
 
-  const isOpen = popupBuildId !== null;
+  const isOpen = popupTimestamp !== null;
 
   const handleContinue = useCallback(() => {
-    setPopupBuildId(null);
+    setPopupTimestamp(null);
   }, []);
 
   const handleRefresh = useCallback(() => {
-    if (popupBuildId) {
-      setSeenBuildId(popupBuildId);
+    if (popupTimestamp) {
+      setSeenBuildTimestamp(popupTimestamp);
     }
     const url = new URL(window.location.href);
-    if (popupBuildId) {
-      url.searchParams.set("_v", popupBuildId);
+    if (popupTimestamp) {
+      url.searchParams.set("_v", String(popupTimestamp));
     }
     window.location.replace(url.toString());
-  }, [popupBuildId]);
+  }, [popupTimestamp]);
 
   useModalScrollLock(isOpen, handleContinue);
 
