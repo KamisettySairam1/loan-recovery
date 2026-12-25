@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useModalScrollLock } from "./useModalScrollLock";
 
 const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes
@@ -35,15 +35,28 @@ function setLastReloadedBuildId(buildId: string | null) {
   }
 }
 
+function reloadWithCacheBust(buildId: string) {
+  setLastReloadedBuildId(buildId);
+  const url = new URL(window.location.href);
+  url.searchParams.set("_v", buildId);
+  window.location.replace(url.toString());
+}
+
 /**
- * Checks /version.json on load, every 2 minutes, on tab visibility change,
- * and on window focus. When a newer deployment buildId is detected, shows a
- * centered popup modal with "Continue" and "Refresh". Clicking outside the
- * popup acts as "Continue".
+ * Detects new deployments by comparing <meta name="app-build-id"> against
+ * /version.json?t=<timestamp> (bypassing CDN cache).
+ *
+ * - On initial page load/refresh: if a CDN briefly served stale index.html,
+ *   silently refreshes once with ?_v=<buildId> instead of showing a confusing
+ *   popup right after the user just refreshed.
+ * - While the user is actively using the app (every 2 minutes, on tab switch,
+ *   or on window focus): shows a centered popup modal with "Continue" and
+ *   "Refresh". Clicking outside the popup acts as "Continue".
  */
 export function UpdatePrompt() {
   const [availableBuildId, setAvailableBuildId] = useState<string | null>(null);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
+  const baselineBuildRef = useRef<string | null>(null);
 
   // Strip temporary cache-busting ?_v= parameter after a Refresh reload.
   useEffect(() => {
@@ -54,7 +67,7 @@ export function UpdatePrompt() {
     }
   }, []);
 
-  const checkForUpdate = useCallback(async () => {
+  const checkForUpdate = useCallback(async (isInitialCheck = false) => {
     const currentBuildId = getRunningBuildId();
     if (!currentBuildId) return;
 
@@ -70,37 +83,48 @@ export function UpdatePrompt() {
       if (!latestBuildId) return;
 
       if (latestBuildId === currentBuildId) {
-        // Tab is now running the latest build; clear any prior reload marker.
+        baselineBuildRef.current = latestBuildId;
         setLastReloadedBuildId(null);
         setAvailableBuildId(null);
         return;
       }
 
-      // Never re-show the popup for the exact build the user just refreshed into
-      // (protects against brief CDN/browser caching of old index.html).
+      // Guard against infinite loops if a CDN serves stale HTML briefly.
       if (latestBuildId === getLastReloadedBuildId()) {
         return;
       }
 
-      setAvailableBuildId(latestBuildId);
+      if (isInitialCheck) {
+        // The user just opened or refreshed the page and received a stale cached
+        // HTML shell while a newer build is live. Fetch the fresh build silently once.
+        reloadWithCacheBust(latestBuildId);
+        return;
+      }
+
+      // User was actively using the app when a newer deployment went live: prompt them!
+      if (baselineBuildRef.current !== latestBuildId) {
+        setAvailableBuildId(latestBuildId);
+      }
     } catch {
       // Ignore transient network errors silently.
     }
   }, []);
 
   useEffect(() => {
-    void checkForUpdate();
+    baselineBuildRef.current = getRunningBuildId();
+    void checkForUpdate(true);
+
     const timer = window.setInterval(() => {
-      void checkForUpdate();
+      void checkForUpdate(false);
     }, CHECK_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        void checkForUpdate();
+        void checkForUpdate(false);
       }
     };
     const handleFocus = () => {
-      void checkForUpdate();
+      void checkForUpdate(false);
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -123,11 +147,7 @@ export function UpdatePrompt() {
 
   const handleRefresh = useCallback(() => {
     if (!availableBuildId) return;
-    setLastReloadedBuildId(availableBuildId);
-    // Navigate with a cache-busting query param so CloudFront/browser fetches fresh index.html
-    const url = new URL(window.location.href);
-    url.searchParams.set("_v", availableBuildId);
-    window.location.replace(url.toString());
+    reloadWithCacheBust(availableBuildId);
   }, [availableBuildId]);
 
   useModalScrollLock(isOpen, handleContinue);
