@@ -1,4 +1,9 @@
 {
   "name": "dhansetu",
-  "spa_fallback": "/index.html"
+  "spa_fallback": "/index.html",
+  "deploy": {
+    "install": "npm install",
+    "build": "npm run build",
+    "output_directory": "dist"
+  }
 }

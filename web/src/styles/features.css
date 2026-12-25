@@ -1081,6 +1081,67 @@ body[data-theme="dark"] textarea::placeholder {
   }
 }
 
+/* ===== Deployment Update Prompt ===== */
+.update-prompt {
+  position: fixed;
+  bottom: 42px;
+  left: 20px;
+  z-index: 70;
+  display: flex;
+  width: min(calc(100vw - 32px), 380px);
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  background: #ffffff;
+  border: 1px solid #c9daf6;
+  border-radius: 12px;
+  box-shadow: 0 14px 36px #18325f24;
+  animation: ds-fade-slide-up 0.25s ease both;
+}
+
+.update-prompt-copy strong {
+  display: block;
+  margin-bottom: 2px;
+  color: #1f3354;
+  font: 700 12.5px "Manrope", sans-serif;
+}
+
+.update-prompt-copy p {
+  margin: 0;
+  color: #5b6d88;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.update-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.update-prompt-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+body[data-theme="dark"] .update-prompt {
+  background: #1a2433;
+  border-color: #35507c;
+  box-shadow: 0 14px 36px #060b1480;
+}
+body[data-theme="dark"] .update-prompt-copy strong { color: #eef3fb; }
+body[data-theme="dark"] .update-prompt-copy p { color: #aab6c9; }
+
+@media (max-width: 600px) {
+  .update-prompt {
+    left: 12px;
+    right: 12px;
+    bottom: 92px;
+    width: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .money-loader-inline,
   .ds-fade-up,
@@ -1088,7 +1149,8 @@ body[data-theme="dark"] textarea::placeholder {
   .profile-completion-fill,
   .overview-net-position::after,
   .ds-modal,
-  .ai-drawer {
+  .ai-drawer,
+  .update-prompt {
     animation: none !important;
     transition: none !important;
   }

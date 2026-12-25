@@ -4,6 +4,7 @@ import { AppShell } from "../components/layout/AppShell";
 import { CustomAlertProvider } from "../components/ui/CustomAlertService";
 import { ConfirmDialogProvider } from "../components/ui/ConfirmDialogService";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
+import { UpdatePrompt } from "../components/ui/UpdatePrompt";
 import { CommunityPage } from "../pages/CommunityPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { GroupsPage } from "../pages/GroupsPage";
@@ -104,6 +105,7 @@ function App() {
                       <Route path="*" element={<NotFoundPage />} />
                     </Route>
                   </Routes>
+                  <UpdatePrompt />
                 </ReportProvider>
               </ConfirmDialogProvider>
             </CustomAlertProvider>
