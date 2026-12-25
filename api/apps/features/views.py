@@ -1,9 +1,14 @@
+import os
+import time
+
 from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .defaults import DEFAULT_FEATURES, DEFAULT_FEATURE_MAP
 from .models import AppFeature
+
+_BOOT_TIMESTAMP_MS = int(time.time() * 1000)
 
 
 def _merge_feature_row(row: AppFeature | None, fallback: dict | None) -> dict:
@@ -71,3 +76,35 @@ class FeatureConfigView(APIView):
                 "source": "database_with_fallback",
             }
         )
+
+
+class AppVersionView(APIView):
+    """Un-cached deployment version endpoint (bypasses CDN/CloudFront static cache)."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        commit = (
+            os.getenv("RENDER_GIT_COMMIT", "").strip()
+            or os.getenv("VERCEL_GIT_COMMIT_SHA", "").strip()
+            or os.getenv("GITHUB_SHA", "").strip()
+        )
+        db_ts = None
+        try:
+            brand = AppFeature.objects.only("config").filter(feature_key="brand").first()
+            if brand and isinstance(brand.config, dict):
+                raw_ts = brand.config.get("app_version_ts")
+                if isinstance(raw_ts, (int, float)) and raw_ts > 0:
+                    db_ts = int(raw_ts)
+        except Exception:
+            pass
+
+        response = Response(
+            {
+                "timestamp": db_ts or _BOOT_TIMESTAMP_MS,
+                "commit": commit,
+            }
+        )
+        response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response["Pragma"] = "no-cache"
+        return response

@@ -1,44 +1,64 @@
 import { useCallback, useEffect, useState } from "react";
+import { getApiBaseUrl } from "../../shared/apiBaseUrl";
 import { useModalScrollLock } from "./useModalScrollLock";
 
 const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes
 const SEEN_TS_KEY = "dhansetu-seen-build-ts";
+const SEEN_COMMIT_KEY = "dhansetu-seen-build-commit";
 
 type VersionPayload = {
   timestamp?: number;
   buildId?: string;
+  commit?: string;
   builtAt?: string;
 };
 
-function getRunningBuildTimestamp(): number | null {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="app-build-timestamp"]');
-  const raw = meta?.content?.trim();
-  if (raw) {
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  return null;
+function getMetaContent(name: string): string {
+  const meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  return meta?.content?.trim() ?? "";
 }
 
-function getSeenBuildTimestamp(): number {
+function getRunningBuildTimestamp(): number | null {
+  const raw = getMetaContent("app-build-timestamp");
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function getSeenTimestamp(): number {
   try {
-    const raw = window.sessionStorage.getItem(SEEN_TS_KEY);
-    const parsed = Number(raw);
+    const parsed = Number(window.sessionStorage.getItem(SEEN_TS_KEY));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   } catch {
     return 0;
   }
 }
 
-function setSeenBuildTimestamp(ts: number) {
+function setSeenTimestamp(ts: number) {
   try {
     window.sessionStorage.setItem(SEEN_TS_KEY, String(ts));
   } catch {
-    // Ignore storage errors in private/restricted browsers
+    // Ignore storage errors
   }
 }
 
-function extractServerTimestamp(payload: VersionPayload): number | null {
+function getSeenCommit(): string {
+  try {
+    return window.sessionStorage.getItem(SEEN_COMMIT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function setSeenCommit(commit: string) {
+  try {
+    window.sessionStorage.setItem(SEEN_COMMIT_KEY, commit);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function extractTimestamp(payload: VersionPayload): number | null {
   if (typeof payload.timestamp === "number" && Number.isFinite(payload.timestamp) && payload.timestamp > 0) {
     return payload.timestamp;
   }
@@ -50,16 +70,17 @@ function extractServerTimestamp(payload: VersionPayload): number | null {
 }
 
 /**
- * Deployment update detector using 13-digit Unix epoch timestamps (ms):
- * 1. Polls /version.json?t=<now> on load, every 2 minutes, when returning to
- *    the tab (visibilitychange), and on window focus.
- * 2. Strictly checks latestTs > currentTs && latestTs > seenTs so an older
- *    cached response can NEVER trigger a false popup.
- * 3. Once shown, immediately stores seenTs = latestTs so subsequent polls or
- *    refreshes do not repeat the popup for the same deployment.
+ * Dual-source deployment detector immune to CloudFront static JSON caching:
+ * 1. Checks /version.json (13-digit Unix epoch ms timestamp).
+ * 2. Also checks un-cached API /features/version/ (Render's live RENDER_GIT_COMMIT
+ *    + optional DB brand.config.app_version_ts) with Cache-Control: no-store.
+ *
+ * Polls on load, every 2 minutes, on tab visibilitychange, and on window focus.
+ * Shows a centered popup modal with "Continue" and "Refresh". Clicking outside
+ * the modal (or pressing Escape / x) acts as "Continue".
  */
 export function UpdatePrompt() {
-  const [popupTimestamp, setPopupTimestamp] = useState<number | null>(null);
+  const [popupVersion, setPopupVersion] = useState<string | null>(null);
 
   // Strip temporary ?_v= cache-bust parameter after clicking Refresh.
   useEffect(() => {
@@ -72,37 +93,53 @@ export function UpdatePrompt() {
 
   const checkForUpdate = useCallback(async () => {
     const currentTs = getRunningBuildTimestamp();
-    if (!currentTs) return;
+    const currentCommit = getMetaContent("app-build-commit");
+    if (!currentTs && !currentCommit) return;
 
+    const seenTs = getSeenTimestamp();
+    const seenCommit = getSeenCommit();
+
+    // 1. Check frontend /version.json (strict 13-digit epoch ms comparison)
     try {
       const response = await fetch(`/version.json?t=${Date.now()}`, {
         cache: "no-store",
       });
-      if (!response.ok) return;
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!contentType.includes("json")) return;
-      const data = (await response.json()) as VersionPayload;
-      const latestTs = extractServerTimestamp(data);
-      if (!latestTs) return;
-
-      const seenTs = getSeenBuildTimestamp();
-
-      // Up to date (or server response is older): sync baseline and stay silent.
-      if (latestTs <= currentTs) {
-        if (currentTs > seenTs) setSeenBuildTimestamp(currentTs);
-        return;
+      if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) {
+        const data = (await response.json()) as VersionPayload;
+        const latestTs = extractTimestamp(data);
+        if (latestTs && currentTs) {
+          if (latestTs <= currentTs) {
+            if (currentTs > seenTs) setSeenTimestamp(currentTs);
+          } else if (latestTs > seenTs) {
+            setSeenTimestamp(latestTs);
+            if (data.commit) setSeenCommit(data.commit);
+            setPopupVersion(String(latestTs));
+            return;
+          }
+        }
       }
-
-      // Already notified (or refreshed) for this timestamp: do not repeat.
-      if (latestTs <= seenTs) {
-        return;
-      }
-
-      // Newer deployment detected: update seen timestamp immediately and open popup.
-      setSeenBuildTimestamp(latestTs);
-      setPopupTimestamp(latestTs);
     } catch {
-      // Ignore transient network errors silently.
+      // Fall through to un-cached API check below.
+    }
+
+    // 2. Fallback check against un-cached API endpoint (bypasses Amplify CloudFront cache!)
+    if (currentCommit) {
+      try {
+        const apiBase = getApiBaseUrl();
+        const apiRes = await fetch(`${apiBase}/features/version/?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (apiRes.ok && (apiRes.headers.get("content-type") ?? "").includes("json")) {
+          const apiData = (await apiRes.json()) as VersionPayload;
+          const latestCommit = apiData.commit?.trim() ?? "";
+          if (latestCommit && latestCommit !== currentCommit && latestCommit !== seenCommit) {
+            setSeenCommit(latestCommit);
+            setPopupVersion(latestCommit);
+          }
+        }
+      } catch {
+        // Ignore transient network errors silently.
+      }
     }
   }, []);
 
@@ -132,22 +169,18 @@ export function UpdatePrompt() {
     };
   }, [checkForUpdate]);
 
-  const isOpen = popupTimestamp !== null;
+  const isOpen = popupVersion !== null;
 
   const handleContinue = useCallback(() => {
-    setPopupTimestamp(null);
+    setPopupVersion(null);
   }, []);
 
   const handleRefresh = useCallback(() => {
-    if (popupTimestamp) {
-      setSeenBuildTimestamp(popupTimestamp);
-    }
+    const token = popupVersion ?? String(Date.now());
     const url = new URL(window.location.href);
-    if (popupTimestamp) {
-      url.searchParams.set("_v", String(popupTimestamp));
-    }
+    url.searchParams.set("_v", token);
     window.location.replace(url.toString());
-  }, [popupTimestamp]);
+  }, [popupVersion]);
 
   useModalScrollLock(isOpen, handleContinue);
 
