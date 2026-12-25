@@ -2,10 +2,12 @@ from django.urls import path
 
 from .views import (
     ActiveSessionsView,
+    CredentialPasswordChangeView,
     CsrfTokenView,
     DigiLockerInitiateView,
     DigiLockerStatusView,
     EntitlementsView,
+    ForgotPasswordView,
     GoogleConfigView,
     GoogleLoginView,
     KycPhotoView,
@@ -15,6 +17,7 @@ from .views import (
     PasswordChangeView,
     ProfileView,
     RegisterView,
+    ResetPasswordView,
     RevokeOtherSessionsView,
     RevokeSessionView,
     SessionView,
@@ -40,4 +43,11 @@ urlpatterns = [
     path("digilocker/initiate/", DigiLockerInitiateView.as_view(), name="digilocker-initiate"),
     path("entitlements/", EntitlementsView.as_view(), name="entitlements"),
     path("password/", PasswordChangeView.as_view(), name="password-change"),
+    path("password/forgot/", ForgotPasswordView.as_view(), name="password-forgot"),
+    path("password/reset/", ResetPasswordView.as_view(), name="password-reset"),
+    path(
+        "password/change-with-credentials/",
+        CredentialPasswordChangeView.as_view(),
+        name="password-change-credentials",
+    ),
 ]

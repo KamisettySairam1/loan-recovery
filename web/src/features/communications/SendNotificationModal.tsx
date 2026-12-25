@@ -3,6 +3,7 @@ import { useSession } from "../../app/SessionContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { FormField } from "../../components/ui/FormField";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
+import { getProfile } from "../authentication/api";
 import {
   getCommunicationStatus,
   sendEmailNotification,
@@ -17,6 +18,9 @@ type SendNotificationModalProps = {
   defaultMessage: string;
   entityType: string;
   entityId?: string;
+  defaultRecipientType?: "self" | "other";
+  defaultEmail?: string;
+  defaultPhone?: string;
 };
 
 export function SendNotificationModal({
@@ -26,13 +30,19 @@ export function SendNotificationModal({
   defaultMessage,
   entityType,
   entityId = "",
+  defaultRecipientType = "other",
+  defaultEmail = "",
+  defaultPhone = "",
 }: SendNotificationModalProps) {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
+  const [recipientMode, setRecipientMode] = useState<"self" | "other">(defaultRecipientType);
+  const [selfEmail, setSelfEmail] = useState("");
+  const [selfPhone, setSelfPhone] = useState("");
   const [channel, setChannel] = useState<"email" | "whatsapp">("email");
   const [status, setStatus] = useState<CommunicationStatus | null>(null);
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(defaultEmail);
+  const [phone, setPhone] = useState(defaultPhone);
   const [subject, setSubject] = useState(defaultSubject);
   const [message, setMessage] = useState(defaultMessage);
   const [sending, setSending] = useState(false);
@@ -42,25 +52,56 @@ export function SendNotificationModal({
 
   useEffect(() => {
     if (!open) return;
+    setRecipientMode(defaultRecipientType);
+    setEmail(defaultEmail);
+    setPhone(defaultPhone);
     setSubject(defaultSubject);
     setMessage(defaultMessage);
     setWhatsappUrl(null);
     const controller = new AbortController();
     void getCommunicationStatus(controller.signal).then(setStatus, () => {});
+    void getProfile(controller.signal).then(
+      (p) => {
+        setSelfEmail(p.email || "");
+        setSelfPhone(p.mobile_number || "");
+      },
+      () => {},
+    );
     return () => controller.abort();
-  }, [open, defaultSubject, defaultMessage]);
+  }, [open, defaultSubject, defaultMessage, defaultRecipientType, defaultEmail, defaultPhone]);
 
   if (!open) return null;
 
+  const targetEmail = recipientMode === "self" ? (selfEmail || defaultEmail).trim() : email.trim();
+  const targetPhone = recipientMode === "self" ? (selfPhone || defaultPhone).trim() : phone.trim();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (channel === "email" && !targetEmail) {
+      showAlert(
+        recipientMode === "self"
+          ? "No email found on your profile. Add one in Settings or switch to 'For someone else'."
+          : "Enter a recipient email address.",
+        "warning",
+      );
+      return;
+    }
+    if (channel === "whatsapp" && !targetPhone) {
+      showAlert(
+        recipientMode === "self"
+          ? "No mobile number found on your profile. Add one in Settings or switch to 'For someone else'."
+          : "Enter a WhatsApp number with country code.",
+        "warning",
+      );
+      return;
+    }
     setSending(true);
     setWhatsappUrl(null);
     try {
       if (channel === "email") {
         const result = await sendEmailNotification(
           {
-            recipient_email: email.trim(),
+            recipient_email: targetEmail,
             subject: subject.trim(),
             message: message.trim(),
             entity_type: entityType,
@@ -77,7 +118,7 @@ export function SendNotificationModal({
       } else {
         const result = await sendWhatsAppNotification(
           {
-            phone_number: phone.trim(),
+            phone_number: targetPhone,
             message: message.trim(),
             entity_type: entityType,
             entity_id: entityId,
@@ -120,6 +161,27 @@ export function SendNotificationModal({
 
         <form className="ds-modal-form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="ds-modal-body">
+            <div className="comm-channel-tabs" role="radiogroup" aria-label="Send to" style={{ marginBottom: 0 }}>
+              <button
+                className={recipientMode === "self" ? "primary-button" : "secondary-button"}
+                type="button"
+                role="radio"
+                aria-checked={recipientMode === "self"}
+                onClick={() => setRecipientMode("self")}
+              >
+                For me
+              </button>
+              <button
+                className={recipientMode === "other" ? "primary-button" : "secondary-button"}
+                type="button"
+                role="radio"
+                aria-checked={recipientMode === "other"}
+                onClick={() => setRecipientMode("other")}
+              >
+                For someone else
+              </button>
+            </div>
+
             <div className="comm-channel-tabs" role="tablist" aria-label="Notification channel" style={{ marginBottom: 0 }}>
               <button
                 className={channel === "email" ? "primary-button" : "secondary-button"}
@@ -158,14 +220,20 @@ export function SendNotificationModal({
 
             {channel === "email" ? (
               <>
-                <FormField
-                  id="comm-email"
-                  label="Recipient email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
+                {recipientMode === "self" ? (
+                  <div className="access-info-box">
+                    Using your account email: <strong>{targetEmail || "Not set in Profile"}</strong>
+                  </div>
+                ) : (
+                  <FormField
+                    id="comm-email"
+                    label="Recipient email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                  />
+                )}
                 <FormField
                   id="comm-subject"
                   label="Subject"
@@ -175,6 +243,10 @@ export function SendNotificationModal({
                   required
                 />
               </>
+            ) : recipientMode === "self" ? (
+              <div className="access-info-box">
+                Using your account mobile: <strong>{targetPhone || "Not set in Profile"}</strong>
+              </div>
             ) : (
               <FormField
                 id="comm-phone"

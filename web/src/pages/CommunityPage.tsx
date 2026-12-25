@@ -4,7 +4,7 @@ import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
-import { ComboField, FormField, SelectField } from "../components/ui/FormField";
+import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
 import { PageStatus } from "../components/ui/PageStatus";
 import { ReportHoverButton } from "../features/complaints/ReportModal";
@@ -377,14 +377,11 @@ export function CommunityPage() {
                 onChange={(e) => setTitle(e.target.value)}
                 required
               />
-              <FormField
+              <MoneyField
                 id="post-amount"
                 label="Amount (INR, optional)"
-                type="number"
-                min="1"
-                step="0.01"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onValueChange={setAmount}
               />
               <FormField
                 id="post-interest"

@@ -212,17 +212,50 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
             raise PermissionDenied(
                 "Only the creator can edit this transaction. Use approve or reject to respond."
             )
-        if (
+        content_edited = bool(set(serializer.validated_data) - {"is_active", "change_reason"})
+        was_approved_shared = (
             serializer.instance.approval_status == FinanceTransaction.ApprovalStatus.APPROVED
-            and set(serializer.validated_data) - {"is_active"}
-        ):
-            raise ValidationError(
-                "Approved two-party transactions cannot be edited. Record a new transaction instead."
-            )
+            and serializer.instance.counterparty_user_id is not None
+            and content_edited
+        )
         previous_state = self._safe_audit_snapshot(serializer.instance)
         previous, record, action_name = update_version(serializer)
         if action_name == "unchanged":
             return
+        if was_approved_shared:
+            # Editing an approved two-party record re-opens confirmation so neither party is surprised.
+            record.approval_status = FinanceTransaction.ApprovalStatus.PENDING
+            record.decided_by = None
+            record.decided_at = None
+            record.decision_comment_encrypted = ""
+            record.save(
+                update_fields=[
+                    "approval_status",
+                    "decided_by",
+                    "decided_at",
+                    "decision_comment_encrypted",
+                    "updated_at",
+                ]
+            )
+            TransactionApprovalEvent.objects.create(
+                transaction=record,
+                actor=self.request.user,
+                action=TransactionApprovalEvent.Action.PROPOSED,
+                comment_encrypted=encrypt_text(f"Edited: {record.change_reason}"),
+            )
+            from apps.notifications.services import create_notification
+            create_notification(
+                record.counterparty_user,
+                kind="approval",
+                title=f"Re-approval needed: {record.display_id}",
+                message=(
+                    f"{self.request.user.get_full_name() or self.request.user.username} edited "
+                    f"{record.description} ({record.change_reason}). Please review and confirm."
+                ),
+                action_path="/transactions",
+                entity_type="transaction",
+                entity_display_id=record.display_id,
+            )
         FinancialAuditEvent.objects.create(
             user=self.request.user,
             transaction=record,

@@ -210,14 +210,72 @@ export function FloatingAiAssistant() {
       )}
 
       <button
-        className="ai-fab"
+        className={`ai-fab${open ? " is-open" : ""}${sending ? " is-thinking" : ""}`}
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        aria-label={`Open ${aiName} assistant`}
+        aria-label={`Open ${aiName} — ${aiFabLabel}`}
+        title={`${aiName} · Money & Investment Assistant`}
       >
-        <span aria-hidden="true">✦</span>
-        <span>{aiFabLabel}</span>
+        <span className="ai-orb-aura" aria-hidden="true" />
+        <span className="ai-orb-ring" aria-hidden="true" />
+        <span className="ai-orb-core" aria-hidden="true">
+          <span className="ai-orb-blob ai-orb-blob-a" />
+          <span className="ai-orb-blob ai-orb-blob-b" />
+          <span className="ai-orb-blob ai-orb-blob-c" />
+          <span className="ai-orb-sheen" />
+          <svg
+            className="ai-fab-icon"
+            viewBox="0 0 44 44"
+            width="36"
+            height="36"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="ds-ai-coin" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fff1bf" />
+                <stop offset="50%" stopColor="#f8c24e" />
+                <stop offset="100%" stopColor="#d9891f" />
+              </linearGradient>
+              <linearGradient id="ds-ai-spark" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#a7f3ff" />
+              </linearGradient>
+            </defs>
+            {/* Gold money coin centered in Siri-style plasma orb */}
+            <circle cx="22" cy="22" r="11.8" fill="url(#ds-ai-coin)" />
+            <circle
+              cx="22"
+              cy="22"
+              r="9.4"
+              fill="none"
+              stroke="#7a4c08"
+              strokeOpacity="0.28"
+              strokeWidth="1.1"
+            />
+            {/* Crisp Rupee symbol */}
+            <path
+              d="M17.8 16.9h8.4M17.8 20.1h8.4M23.1 16.9c1.8 0 2.8 1.1 2.8 2.9 0 2-1.5 3.3-4 3.4h-1.9l5.4 5.5"
+              fill="none"
+              stroke="#122b38"
+              strokeWidth="2.15"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* Twinkling AI sparkle stars */}
+            <path
+              className="ai-spark ai-spark-1"
+              d="M35.5 4.8c.45 3.1 1.7 4.35 4.8 4.8-3.1.45-4.35 1.7-4.8 4.8-.45-3.1-1.7-4.35-4.8-4.8 3.1-.45 4.35-1.7 4.8-4.8z"
+              fill="url(#ds-ai-spark)"
+            />
+            <path
+              className="ai-spark ai-spark-2"
+              d="M8.5 30.2c.28 1.85 1.0 2.57 2.85 2.85-1.85.28-2.57 1.0-2.85 2.85-.28-1.85-1.0-2.57-2.85-2.85 1.85-.28 2.57-1.0 2.85-2.85z"
+              fill="#ffffff"
+              fillOpacity="0.95"
+            />
+          </svg>
+        </span>
         {(insights?.alert_count ?? 0) > 0 && (
           <span className="ai-fab-badge">{insights?.alert_count}</span>
         )}

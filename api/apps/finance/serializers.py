@@ -97,6 +97,8 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             "currency",
             "category",
             "description",
+            "frequency",
+            "change_reason",
             "transaction_date",
             "idempotency_key",
             "counterparty_username",
@@ -214,9 +216,34 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             )
         return target
 
+    def validate_change_reason(self, value):
+        return (value or "").strip()
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is not None:
+            content_fields = {
+                "kind",
+                "amount",
+                "category",
+                "description",
+                "frequency",
+                "transaction_date",
+            }
+            changed = any(
+                field in attrs and attrs[field] != getattr(self.instance, field)
+                for field in content_fields
+            )
+            if changed and not (attrs.get("change_reason") or "").strip():
+                raise serializers.ValidationError(
+                    {"change_reason": "Please tell us why you are changing this transaction."}
+                )
+        return attrs
+
     def create(self, validated_data):
         counterparty = validated_data.pop("counterparty_username", None)
         initiator_note = (validated_data.pop("initiator_note", "") or "").strip()
+        validated_data.pop("change_reason", None)
         if counterparty is not None:
             validated_data["counterparty_user"] = counterparty
             validated_data["approval_status"] = FinanceTransaction.ApprovalStatus.PENDING

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ActionIconButton } from "../components/ui/ActionIcon";
 import { FormField } from "../components/ui/FormField";
 import {
   LifecycleFilterControls,
@@ -9,6 +10,7 @@ import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
+import { getProfile, type UserProfile } from "../features/authentication/api";
 import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import {
   createReminder,
@@ -39,6 +41,18 @@ function formatDueAt(value: string): string {
   }).format(new Date(value));
 }
 
+function emptyForm(): ReminderInput {
+  return {
+    title: "",
+    notes: "",
+    due_at: getDefaultDueAt(),
+    recipient_type: "self",
+    recipient_name: "",
+    recipient_email: "",
+    recipient_phone: "",
+  };
+}
+
 export function RemindersPage() {
   const { csrfToken } = useSession();
   const { getMeta, isEnabled } = useFeatureConfig();
@@ -47,11 +61,8 @@ export function RemindersPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [reminders, setReminders] = useState<ReminderRecord[]>([]);
-  const [form, setForm] = useState<ReminderInput>({
-    title: "",
-    notes: "",
-    due_at: getDefaultDueAt(),
-  });
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [form, setForm] = useState<ReminderInput>(emptyForm);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -80,6 +91,7 @@ export function RemindersPage() {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
+    void getProfile(controller.signal).then(setProfile, () => {});
     return () => controller.abort();
   }, []);
 
@@ -90,14 +102,36 @@ export function RemindersPage() {
 
   async function submitReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (form.recipient_type === "other") {
+      if (!(form.recipient_name ?? "").trim()) {
+        showAlert("Enter the recipient's name for this reminder.", "warning");
+        return;
+      }
+      if (!(form.recipient_email ?? "").trim() && !(form.recipient_phone ?? "").trim()) {
+        showAlert("Provide at least an email address or mobile number for the recipient.", "warning");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       await createReminder(
-        { ...form, due_at: new Date(form.due_at).toISOString() },
+        {
+          title: form.title.trim(),
+          notes: form.notes.trim(),
+          due_at: new Date(form.due_at).toISOString(),
+          recipient_type: form.recipient_type,
+          recipient_name: form.recipient_type === "other" ? (form.recipient_name ?? "").trim() : undefined,
+          recipient_email: form.recipient_type === "other" ? (form.recipient_email ?? "").trim() : undefined,
+          recipient_phone: form.recipient_type === "other" ? (form.recipient_phone ?? "").trim() : undefined,
+        },
         csrfToken,
       );
-      setForm({ title: "", notes: "", due_at: getDefaultDueAt() });
-      showAlert("Reminder added successfully.");
+      setForm(emptyForm());
+      showAlert(
+        form.recipient_type === "self"
+          ? "Personal reminder added using your account details."
+          : "Reminder added for recipient.",
+      );
       await load();
     } catch (requestError) {
       showAlert(requestError instanceof Error ? requestError.message : "Reminder could not be saved.", "error");
@@ -182,9 +216,39 @@ export function RemindersPage() {
           </div>
         </div>
         <form className="entity-form" onSubmit={(event) => void submitReminder(event)}>
+          <div className="direction-picker" style={{ gridColumn: "1 / -1" }} role="radiogroup" aria-label="Who is this reminder for?">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={form.recipient_type === "self"}
+              className={`direction-card lent${form.recipient_type === "self" ? " selected" : ""}`}
+              onClick={() => setForm({ ...form, recipient_type: "self" })}
+            >
+              <span className="direction-card-title">For me</span>
+              <span className="direction-card-sub">
+                {profile?.email
+                  ? `Uses your profile automatically (${profile.email}${profile.mobile_number ? ` · ${profile.mobile_number}` : ""})`
+                  : "Uses your account email & mobile — no need to re-enter"}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={form.recipient_type === "other"}
+              className={`direction-card borrowed${form.recipient_type === "other" ? " selected" : ""}`}
+              onClick={() => setForm({ ...form, recipient_type: "other" })}
+            >
+              <span className="direction-card-title">For someone else</span>
+              <span className="direction-card-sub">
+                Remind a friend, borrower, tenant, or client via email / WhatsApp
+              </span>
+            </button>
+          </div>
+
           <FormField
             id="reminder-title"
             label="Reminder"
+            placeholder={form.recipient_type === "self" ? "e.g. Pay electricity bill / Home loan EMI" : "e.g. Follow up on repayment"}
             value={form.title}
             onChange={(event) => setForm({ ...form, title: event.target.value })}
             maxLength={120}
@@ -198,6 +262,38 @@ export function RemindersPage() {
             onChange={(event) => setForm({ ...form, due_at: event.target.value })}
             required
           />
+
+          {form.recipient_type === "other" && (
+            <>
+              <FormField
+                id="reminder-recipient-name"
+                label="Recipient name"
+                placeholder="e.g. Rahul Sharma"
+                value={form.recipient_name ?? ""}
+                onChange={(event) => setForm({ ...form, recipient_name: event.target.value })}
+                maxLength={120}
+                required
+              />
+              <FormField
+                id="reminder-recipient-email"
+                label="Recipient email (optional if phone set)"
+                type="email"
+                placeholder="rahul@example.com"
+                value={form.recipient_email ?? ""}
+                onChange={(event) => setForm({ ...form, recipient_email: event.target.value })}
+              />
+              <FormField
+                id="reminder-recipient-phone"
+                label="Recipient WhatsApp / mobile (optional)"
+                type="tel"
+                placeholder="e.g. 919876543210"
+                value={form.recipient_phone ?? ""}
+                onChange={(event) => setForm({ ...form, recipient_phone: event.target.value })}
+                maxLength={32}
+              />
+            </>
+          )}
+
           <FormField
             id="reminder-notes"
             label="Notes"
@@ -232,51 +328,60 @@ export function RemindersPage() {
             {visibleReminders.map((reminder) => {
               const isCompleted = reminder.status === "completed";
               const isDue = !isCompleted && Date.parse(reminder.due_at) <= now;
+              const isOther = reminder.recipient_type === "other";
               return (
                 <li className={`reminder-item${isCompleted ? " completed" : ""}`} key={reminder.id}>
                   <div className="reminder-copy">
-                    <span className={`reminder-status${isDue ? " due" : ""}`}>
-                      {isCompleted ? reminderPage.completedLabel : isDue ? reminderPage.overdueLabel : reminderPage.upcomingLabel}
-                    </span>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className={`reminder-status${isDue ? " due" : ""}`}>
+                        {isCompleted ? reminderPage.completedLabel : isDue ? reminderPage.overdueLabel : reminderPage.upcomingLabel}
+                      </span>
+                      <span className={`health-badge health-${isOther ? "warning" : "safe"}`}>
+                        {isOther ? `For ${reminder.recipient_name || "other"}` : "For me"}
+                      </span>
+                    </div>
                     <h3>{reminder.title}</h3>
                     {reminder.notes && <p>{reminder.notes}</p>}
+                    {isOther && (reminder.recipient_email || reminder.recipient_phone) && (
+                      <p className="tx-counterparty-line">
+                        {[reminder.recipient_email, reminder.recipient_phone].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
                     <time dateTime={reminder.due_at}>{formatDueAt(reminder.due_at)}</time>
                   </div>
-                  <div className="reminder-actions">
+                  <div className="reminder-actions row-actions">
                     <LifecycleRowActions
                       record={reminder}
                       disabled={updatingId !== null}
                       onToggle={(patch) => void toggleLifecycle(reminder, patch)}
                     />
                     {emailWhatsappEnabled && (
-                      <button
-                        className="secondary-button"
-                        type="button"
+                      <ActionIconButton
+                        icon="bell"
+                        tooltip="Send via Email / WhatsApp"
+                        tone="primary"
                         onClick={() => setNotifyTarget(reminder)}
-                      >
-                        Email / WhatsApp
-                      </button>
+                      />
                     )}
                     {!isCompleted && reminder.is_active && reminder.is_current && (
-                      <button
-                        className="secondary-button"
-                        type="button"
+                      <ActionIconButton
+                        icon="check"
+                        tooltip="Mark complete"
+                        tone="success"
                         onClick={() => void completeReminder(reminder)}
                         disabled={updatingId !== null}
-                      >
-                        Mark complete
-                      </button>
+                      />
                     )}
-                    {reminder.is_latest_version &&
-                      (reminder.is_current || !reminder.is_active) && <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => void removeReminder(reminder)}
-                      disabled={updatingId !== null}
-                      aria-label={`Delete reminder: ${reminder.title}`}
-                    >
-                      Delete
-                    </button>}
+                    {reminder.is_latest_version && (reminder.is_current || !reminder.is_active) && (
+                      <ActionIconButton
+                        icon="trash"
+                        tooltip="Delete"
+                        ariaLabel={`Delete reminder: ${reminder.title}`}
+                        tone="danger"
+                        onClick={() => void removeReminder(reminder)}
+                        disabled={updatingId !== null}
+                      />
+                    )}
                   </div>
                 </li>
               );
@@ -290,6 +395,9 @@ export function RemindersPage() {
         onClose={() => setNotifyTarget(null)}
         entityType="reminder"
         entityId={notifyTarget ? String(notifyTarget.id) : ""}
+        defaultRecipientType={notifyTarget?.recipient_type ?? "self"}
+        defaultEmail={notifyTarget?.recipient_email || profile?.email || ""}
+        defaultPhone={notifyTarget?.recipient_phone || profile?.mobile_number || ""}
         defaultSubject={notifyTarget ? `DhanSetu Reminder: ${notifyTarget.title}` : ""}
         defaultMessage={
           notifyTarget

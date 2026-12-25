@@ -3,7 +3,7 @@ import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
-import { FormField } from "../components/ui/FormField";
+import { FormField, MoneyField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
 import { PageStatus } from "../components/ui/PageStatus";
 import { ReportHoverButton } from "../features/complaints/ReportModal";
@@ -300,14 +300,11 @@ export function RecoveryPage() {
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 required
               />
-              <FormField
+              <MoneyField
                 id="rr-amount"
                 label="Amount due (INR)"
-                type="number"
-                min="1"
-                step="0.01"
                 value={form.amount_due}
-                onChange={(e) => setForm({ ...form, amount_due: e.target.value })}
+                onValueChange={(amount_due) => setForm({ ...form, amount_due })}
                 required
               />
               <FormField
@@ -320,14 +317,11 @@ export function RecoveryPage() {
                 value={form.commission_percent}
                 onChange={(e) => setForm({ ...form, commission_percent: e.target.value })}
               />
-              <FormField
+              <MoneyField
                 id="rr-fixed"
                 label="Fixed fee (INR, optional)"
-                type="number"
-                min="0"
-                step="0.01"
                 value={form.fixed_fee_amount}
-                onChange={(e) => setForm({ ...form, fixed_fee_amount: e.target.value })}
+                onValueChange={(fixed_fee_amount) => setForm({ ...form, fixed_fee_amount })}
               />
               <FormField
                 id="rr-region"

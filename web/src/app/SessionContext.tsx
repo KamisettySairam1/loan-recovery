@@ -44,7 +44,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       fetchSession(),
     ]);
     setCsrfToken(csrf);
-    setUser(session.authenticated ? session : null);
+    if (session.authenticated) {
+      setUser(session);
+    } else {
+      setUser(null);
+      if (session.session_end_message) {
+        setError(session.session_end_message);
+      }
+    }
   }
 
   useEffect(() => {
@@ -54,6 +61,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setCsrfToken(csrf);
         setUser(session.authenticated ? session : null);
+        if (!session.authenticated && session.session_end_message) {
+          setError(session.session_end_message);
+        }
         setLoading(false);
       },
       (error: unknown) => {
@@ -65,6 +75,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    function handleSessionEnded(event: Event) {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      const message =
+        detail?.message ||
+        "Your session has expired or was signed out from another device. Please sign in again.";
+      setUser((current) => {
+        if (current) {
+          setError(message);
+        }
+        return null;
+      });
+    }
+    window.addEventListener("dhansetu:session-ended", handleSessionEnded);
+    return () => window.removeEventListener("dhansetu:session-ended", handleSessionEnded);
   }, []);
 
   async function authenticate(

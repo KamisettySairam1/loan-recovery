@@ -176,7 +176,16 @@ export function KycVerificationPanel({
   const [aadhaarImg, setAadhaarImg] = useState<{ dataUrl: string; mime: string } | null>(null);
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState(profile?.city ?? "");
+  const [postalCode, setPostalCode] = useState(profile?.postal_code ?? "");
+  const [country, setCountry] = useState(profile?.country ?? "");
   const [humanConfirmed, setHumanConfirmed] = useState(false);
+
+  useEffect(() => {
+    setCity(profile?.city ?? "");
+    setPostalCode(profile?.postal_code ?? "");
+    setCountry(profile?.country ?? "");
+  }, [profile?.city, profile?.postal_code, profile?.country]);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [digi, setDigi] = useState<DigiLockerStatus | null>(null);
   const [plan, setPlan] = useState<Entitlements | null>(null);
@@ -223,8 +232,21 @@ export function KycVerificationPanel({
     );
   }
 
+  const hasKycChanges =
+    photoData !== null ||
+    aadhaarImg !== null ||
+    aadhaarNumber.trim() !== "" ||
+    address.trim() !== "" ||
+    city.trim() !== (profile?.city ?? "").trim() ||
+    postalCode.trim() !== (profile?.postal_code ?? "").trim() ||
+    country.trim() !== (profile?.country ?? "").trim();
+
   async function handleSaveKyc(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!hasKycChanges) {
+      showAlert("No changes to save. Update a field or upload a document first.", "warning");
+      return;
+    }
     if ((photoData || aadhaarImg) && !humanConfirmed) {
       showAlert(
         "Please confirm that the uploaded photo clearly shows your face and matches your ID document.",
@@ -234,17 +256,28 @@ export function KycVerificationPanel({
     }
     setSaving(true);
     try {
+      const payload: Record<string, unknown> = {
+        human_photo_confirmed: humanConfirmed,
+      };
+      if (photoData) {
+        payload.profile_photo_data = photoData.dataUrl;
+        payload.profile_photo_mime = photoData.mime;
+      }
+      if (aadhaarImg) {
+        payload.aadhaar_front_data = aadhaarImg.dataUrl;
+        payload.aadhaar_front_mime = aadhaarImg.mime;
+      }
+      if (aadhaarNumber.trim()) payload.aadhaar_number = aadhaarNumber.trim();
+      if (address.trim()) payload.address = address.trim();
+      if (city.trim() !== (profile?.city ?? "").trim()) payload.city = city.trim();
+      if (postalCode.trim() !== (profile?.postal_code ?? "").trim()) {
+        payload.postal_code = postalCode.trim();
+      }
+      if (country.trim() !== (profile?.country ?? "").trim()) payload.country = country.trim();
+
       const updated = await apiRequest<UserProfile>("/auth/kyc/", {
         method: "PATCH",
-        body: {
-          profile_photo_data: photoData?.dataUrl,
-          profile_photo_mime: photoData?.mime,
-          aadhaar_front_data: aadhaarImg?.dataUrl,
-          aadhaar_front_mime: aadhaarImg?.mime,
-          aadhaar_number: aadhaarNumber.trim() || undefined,
-          address: address.trim() || undefined,
-          human_photo_confirmed: humanConfirmed,
-        },
+        body: payload,
         csrfToken,
       });
       onUpdated(updated);
@@ -391,14 +424,43 @@ export function KycVerificationPanel({
         />
         <FormField
           id="kyc-address"
-          label="Residential address (encrypted)"
-          placeholder={profile?.address_preview || "House / street / city / state / PIN"}
+          label="Street / House address (encrypted)"
+          placeholder={profile?.address_preview || "House / flat / street / landmark"}
           maxLength={500}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
         />
+        <FormField
+          id="kyc-city"
+          label="City"
+          placeholder="e.g. Hyderabad"
+          maxLength={100}
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+        />
+        <FormField
+          id="kyc-postal-code"
+          label="Pin / Postal code"
+          placeholder="e.g. 500001"
+          maxLength={20}
+          value={postalCode}
+          onChange={(e) => setPostalCode(e.target.value)}
+        />
+        <FormField
+          id="kyc-country"
+          label="Country"
+          placeholder="e.g. India"
+          maxLength={100}
+          value={country}
+          onChange={(e) => setCountry(e.target.value)}
+        />
         <div className="form-actions">
-          <button className="primary-button" type="submit" disabled={saving || validating !== null}>
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={!hasKycChanges || saving || validating !== null}
+            title={!hasKycChanges ? "Make a change before saving" : undefined}
+          >
             {saving ? "Encrypting & saving…" : "Save verification details"}
           </button>
         </div>

@@ -58,6 +58,12 @@ class FinanceTransaction(VersionedRecord):
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
 
+    class Frequency(models.TextChoices):
+        ONE_TIME = "one_time", "One-time"
+        DAILY = "daily", "Daily"
+        MONTHLY = "monthly", "Monthly"
+        ANNUALLY = "annually", "Annually"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     seq_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True, editable=False)
     display_id = models.CharField(max_length=24, blank=True, default="", db_index=True)
@@ -93,6 +99,12 @@ class FinanceTransaction(VersionedRecord):
     currency = models.CharField(max_length=3, default="INR")
     category = models.CharField(max_length=64)
     description = models.CharField(max_length=240)
+    frequency = models.CharField(
+        max_length=16,
+        choices=Frequency.choices,
+        default=Frequency.ONE_TIME,
+    )
+    change_reason = models.CharField(max_length=240, blank=True, default="")
     transaction_date = models.DateField()
     idempotency_key = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

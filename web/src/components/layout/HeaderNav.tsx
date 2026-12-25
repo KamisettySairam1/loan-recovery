@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
 import { useTheme } from "../../app/ThemeContext";
+import { useModalScrollLock } from "../ui/useModalScrollLock";
 import { useReport } from "../../features/complaints/ReportModal";
 import { NotificationsMenu } from "../../features/notifications/NotificationsMenu";
 
@@ -47,6 +48,9 @@ export function HeaderNav() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  useModalScrollLock(mobileOpen, closeMobile);
 
   const brandMeta = getMeta("brand");
   const brandName = String(brandMeta.display_name || "DhanSetu");
@@ -123,7 +127,8 @@ export function HeaderNav() {
   }
 
   return (
-    <header className="fuse-header" ref={navRef}>
+    <>
+      <header className="fuse-header" ref={navRef}>
       <div className="fuse-header-left">
         <button
           className="header-icon-btn fuse-mobile-toggle"
@@ -282,34 +287,55 @@ export function HeaderNav() {
           )}
         </div>
       </div>
+    </header>
 
       {mobileOpen && (
-        <div className="fuse-mobile-menu" role="navigation" aria-label="Mobile navigation">
-          {isEnabled("overview") && (
-            <NavLink className="fuse-dropdown-item" to={overviewRoute} end>
-              <span className="fuse-dropdown-icon">{overviewIcon}</span>
-              <span className="fuse-dropdown-copy">
-                <strong>{overviewLabel}</strong>
-                <span>{String(overviewMeta.description || "Dashboard summary")}</span>
-              </span>
-            </NavLink>
-          )}
-          {moduleGroups.map((group) => (
-            <div key={group.id} style={{ display: "grid", gap: 4 }}>
-              <div className="nav-caption" style={{ margin: "10px 8px 2px" }}>{group.label}</div>
-              {group.items.map((item) => (
-                <NavLink className="fuse-dropdown-item" key={item.to} to={item.to}>
-                  <span className="fuse-dropdown-icon">{item.icon}</span>
-                  <span className="fuse-dropdown-copy">
-                    <strong>{item.label}</strong>
-                    <span>{item.description}</span>
-                  </span>
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </div>
+        <>
+          <div
+            className="fuse-mobile-backdrop"
+            aria-hidden="true"
+            onClick={closeMobile}
+          />
+          <nav className="fuse-mobile-menu" aria-label="Mobile navigation">
+            {isEnabled("overview") && (
+              <NavLink
+                className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
+                to={overviewRoute}
+                end
+                onClick={closeMobile}
+              >
+                <span className="fuse-dropdown-icon" aria-hidden="true">{overviewIcon}</span>
+                <span className="fuse-dropdown-copy">
+                  <strong>{overviewLabel}</strong>
+                  <span>{String(overviewMeta.description || "Dashboard summary")}</span>
+                </span>
+              </NavLink>
+            )}
+            {moduleGroups.map((group) => (
+              <div key={group.id} style={{ display: "grid", gap: 4 }}>
+                <div className="nav-caption fuse-mobile-group-title">
+                  <span aria-hidden="true">{group.icon}</span>
+                  <span>{group.label}</span>
+                </div>
+                {group.items.map((item) => (
+                  <NavLink
+                    className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
+                    key={item.to}
+                    to={item.to}
+                    onClick={closeMobile}
+                  >
+                    <span className="fuse-dropdown-icon" aria-hidden="true">{item.icon}</span>
+                    <span className="fuse-dropdown-copy">
+                      <strong>{item.label}</strong>
+                      <span>{item.description}</span>
+                    </span>
+                  </NavLink>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </>
       )}
-    </header>
+    </>
   );
 }

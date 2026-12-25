@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
-import { ComboField, FormField, SelectField } from "../components/ui/FormField";
+import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FinanceRecordManager } from "../features/personal-finance/components/FinanceRecordManager";
 import * as financeApi from "../features/personal-finance/api";
 import {
@@ -152,16 +152,13 @@ export function PersonalFinancePage() {
                   onChange={(asset_type) => setForm((current) => ({ ...current, asset_type }))}
                   required
                 />
-                <FormField
+                <MoneyField
                   id="asset-value"
                   label={financeFormMetadata.assetValueLabel}
                   tooltip={financeFormMetadata.assetValueTooltip}
-                  type="text"
-                  inputMode="decimal"
-                  pattern={financeFormMetadata.amountPattern}
                   placeholder={financeFormMetadata.amountPlaceholder}
                   value={form.value}
-                  onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
+                  onValueChange={(value) => setForm((current) => ({ ...current, value }))}
                   required
                 />
                 <FormField
@@ -225,16 +222,13 @@ export function PersonalFinancePage() {
                   onChange={(liability_type) => setForm((current) => ({ ...current, liability_type }))}
                   required
                 />
-                <FormField
+                <MoneyField
                   id="liability-amount"
                   label={financeFormMetadata.liabilityAmountLabel}
                   tooltip={financeFormMetadata.liabilityAmountTooltip}
-                  type="text"
-                  inputMode="decimal"
-                  pattern={financeFormMetadata.amountPattern}
                   placeholder={financeFormMetadata.amountPlaceholder}
                   value={form.outstanding_amount}
-                  onChange={(event) => setForm((current) => ({ ...current, outstanding_amount: event.target.value }))}
+                  onValueChange={(outstanding_amount) => setForm((current) => ({ ...current, outstanding_amount }))}
                   required
                 />
                 <FormField
@@ -296,15 +290,12 @@ export function PersonalFinancePage() {
                   onChange={(category) => setForm((current) => ({ ...current, category }))}
                   required
                 />
-                <FormField
+                <MoneyField
                   id="budget-limit"
                   label={financeFormMetadata.budgetLimitLabel}
-                  type="text"
-                  inputMode="decimal"
-                  pattern={financeFormMetadata.amountPattern}
                   placeholder={financeFormMetadata.amountPlaceholder}
                   value={form.limit_amount}
-                  onChange={(event) => setForm((current) => ({ ...current, limit_amount: event.target.value }))}
+                  onValueChange={(limit_amount) => setForm((current) => ({ ...current, limit_amount }))}
                   required
                 />
               </>
@@ -344,26 +335,20 @@ export function PersonalFinancePage() {
                   onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                   required
                 />
-                <FormField
+                <MoneyField
                   id="goal-target"
                   label={financeFormMetadata.goalTargetLabel}
-                  type="text"
-                  inputMode="decimal"
-                  pattern={financeFormMetadata.amountPattern}
                   placeholder={financeFormMetadata.amountPlaceholder}
                   value={form.target_amount}
-                  onChange={(event) => setForm((current) => ({ ...current, target_amount: event.target.value }))}
+                  onValueChange={(target_amount) => setForm((current) => ({ ...current, target_amount }))}
                   required
                 />
-                <FormField
+                <MoneyField
                   id="goal-current"
                   label={financeFormMetadata.goalCurrentLabel}
                   tooltip={financeFormMetadata.goalCurrentTooltip}
-                  type="text"
-                  inputMode="decimal"
-                  pattern={financeFormMetadata.amountPattern}
                   value={form.current_amount}
-                  onChange={(event) => setForm((current) => ({ ...current, current_amount: event.target.value }))}
+                  onValueChange={(current_amount) => setForm((current) => ({ ...current, current_amount }))}
                   required
                 />
                 <FormField

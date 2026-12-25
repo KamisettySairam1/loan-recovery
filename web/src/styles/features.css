@@ -750,43 +750,263 @@
   font-weight: 700;
 }
 
-/* ===== Floating AI Assistant ===== */
+/* ===== Floating Money AI Orb (calm secondary resting state, alive on hover/open) ===== */
 .ai-fab {
   position: fixed;
   right: 20px;
   bottom: 40px;
   z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 40px;
-  padding: 0 15px;
+  display: inline-grid;
+  width: 50px;
+  height: 50px;
+  place-items: center;
+  padding: 0;
   color: #fff;
-  background: linear-gradient(135deg, #2b5ab8 0%, #1c7c66 100%);
+  background: transparent;
   border: 0;
-  border-radius: 999px;
-  box-shadow: 0 10px 24px #1d448740;
-  font-size: 11.5px;
-  font-weight: 700;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0.88;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  isolation: isolate;
+}
+
+.ai-fab:hover,
+.ai-fab.is-open,
+.ai-fab.is-thinking {
+  opacity: 1;
 }
 
 .ai-fab:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 16px 34px #1d448758;
+  transform: translateY(-2px) scale(1.06);
 }
 
-.ai-fab-badge {
+.ai-fab:active {
+  transform: scale(0.96);
+}
+
+.ai-fab:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 4px;
+}
+
+/* Subtle cool-toned ambient aura (stays quiet at rest) */
+.ai-orb-aura {
+  position: absolute;
+  inset: -4px;
+  z-index: -2;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    #38bdf8,
+    #3b82f6,
+    #6366f1,
+    #2dd4bf,
+    #38bdf8
+  );
+  filter: blur(9px);
+  opacity: 0.22;
+  animation: ai-orb-spin 12s linear infinite, ai-orb-breathe 5.5s ease-in-out infinite;
+  transition: opacity 0.28s ease, filter 0.28s ease;
+  pointer-events: none;
+}
+
+.ai-fab:hover .ai-orb-aura,
+.ai-fab.is-open .ai-orb-aura {
+  opacity: 0.62;
+  filter: blur(11px);
+  animation-duration: 4.5s, 2.8s;
+}
+
+.ai-fab.is-thinking .ai-orb-aura {
+  opacity: 0.82;
+  filter: blur(12px);
+  animation-duration: 2s, 1.5s;
+}
+
+/* Refined brand-harmonized spinning rim */
+.ai-orb-ring {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(
+    from 90deg,
+    #7dd3fc,
+    #60a5fa,
+    #818cf8,
+    #5eead4,
+    #7dd3fc
+  );
+  opacity: 0.72;
+  animation: ai-orb-spin 10s linear infinite;
+  box-shadow: 0 8px 20px rgba(19, 36, 68, 0.24);
+  transition: opacity 0.24s ease, box-shadow 0.24s ease;
+  pointer-events: none;
+}
+
+.ai-fab:hover .ai-orb-ring,
+.ai-fab.is-open .ai-orb-ring {
+  opacity: 1;
+  box-shadow: 0 10px 24px rgba(24, 52, 108, 0.34);
+  animation-duration: 3s;
+}
+
+.ai-fab.is-thinking .ai-orb-ring {
+  opacity: 1;
+  animation-duration: 1.4s;
+}
+
+/* Calm deep-slate glass core with gentle cool waves */
+.ai-orb-core {
+  position: relative;
+  display: inline-grid;
+  width: 45px;
+  height: 45px;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 25%, #1e3557 0%, #101f36 72%, #0a1424 100%);
+  box-shadow: inset 0 1px 5px rgba(255, 255, 255, 0.2), inset 0 -5px 12px rgba(56, 189, 248, 0.16);
+}
+
+.ai-orb-blob {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  filter: blur(8px);
+  mix-blend-mode: screen;
+  opacity: 0.36;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+.ai-fab:hover .ai-orb-blob,
+.ai-fab.is-open .ai-orb-blob,
+.ai-fab.is-thinking .ai-orb-blob {
+  opacity: 0.68;
+}
+
+.ai-orb-blob-a {
+  top: -8px;
+  left: -6px;
+  background: radial-gradient(circle, #38bdf8 0%, #3b82f6 55%, transparent 78%);
+  animation: ai-blob-drift-a 7.5s ease-in-out infinite;
+}
+
+.ai-orb-blob-b {
+  right: -8px;
+  bottom: -8px;
+  background: radial-gradient(circle, #818cf8 0%, #6366f1 58%, transparent 80%);
+  animation: ai-blob-drift-b 8.5s ease-in-out infinite;
+}
+
+.ai-orb-blob-c {
+  bottom: -7px;
+  left: -4px;
+  width: 26px;
+  height: 26px;
+  background: radial-gradient(circle, #2dd4bf 0%, #0ea5e9 55%, transparent 80%);
+  opacity: 0.28;
+  animation: ai-blob-drift-c 9.5s ease-in-out infinite;
+}
+
+/* Specular glass sheen */
+.ai-orb-sheen {
+  position: absolute;
+  top: 2px;
+  left: 7px;
+  right: 7px;
+  height: 15px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.ai-fab-icon {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.28));
+}
+
+.ai-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ai-spark-1 {
+  animation: ai-spark-twinkle 2.6s ease-in-out infinite;
+}
+
+.ai-spark-2 {
+  animation: ai-spark-twinkle 2.6s ease-in-out 1.15s infinite;
+}
+
+.ai-fab .ai-fab-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  z-index: 5;
   display: inline-grid;
   min-width: 19px;
   height: 19px;
   padding: 0 5px;
   place-items: center;
+  background: #e24646;
+  color: #fff;
+  border: 2px solid #fff;
   border-radius: 999px;
-  background: #ffcf5c;
-  color: #342500;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+
+@keyframes ai-orb-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ai-orb-breathe {
+  0%, 100% { transform: rotate(0deg) scale(0.95); }
+  50% { transform: rotate(180deg) scale(1.1); }
+}
+
+@keyframes ai-blob-drift-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(18px, 14px) scale(1.18); }
+}
+
+@keyframes ai-blob-drift-b {
+  0%, 100% { transform: translate(0, 0) scale(1.05); }
+  50% { transform: translate(-18px, -12px) scale(0.92); }
+}
+
+@keyframes ai-blob-drift-c {
+  0%, 100% { transform: translate(0, 0) scale(0.95); }
+  50% { transform: translate(14px, -16px) scale(1.2); }
+}
+
+@keyframes ai-spark-twinkle {
+  0%, 100% { transform: scale(0.88) rotate(0deg); opacity: 0.78; }
+  50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-orb-aura,
+  .ai-orb-ring,
+  .ai-orb-blob,
+  .ai-spark {
+    animation: none !important;
+  }
+}
+
+body[data-theme="dark"] .ai-fab .ai-fab-badge {
+  border-color: #141d2b;
 }
 
 .ai-drawer {
@@ -1125,14 +1345,202 @@ body[data-theme="dark"] .update-prompt-message {
   color: #b7c4d8;
 }
 
+/* ===== App-Wide Lightweight Motion System (GPU-accelerated, Linear/Slice feel) ===== */
+.ds-page-enter {
+  animation: ds-page-glide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ds-form-step-enter {
+  animation: ds-step-slide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Calm ambient aurora backdrop on Login / Register */
+.ds-auth-ambient {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 15% 20%, #e6f0ff 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, #e3f7ef 0%, transparent 48%),
+    #f4f7f5;
+}
+
+.ds-auth-ambient::before,
+.ds-auth-ambient::after {
+  content: "";
+  position: fixed;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  filter: blur(72px);
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ds-auth-ambient::before {
+  top: -120px;
+  left: -100px;
+  background: radial-gradient(circle, #60a5fa 0%, #818cf8 55%, transparent 75%);
+  animation: ds-aurora-drift-a 14s ease-in-out infinite;
+}
+
+.ds-auth-ambient::after {
+  right: -110px;
+  bottom: -130px;
+  background: radial-gradient(circle, #34d399 0%, #22d3ee 55%, transparent 75%);
+  animation: ds-aurora-drift-b 16s ease-in-out infinite;
+}
+
+body[data-theme="dark"] .ds-auth-ambient {
+  background: radial-gradient(circle at 15% 20%, #17284a 0%, transparent 48%),
+    radial-gradient(circle at 85% 80%, #113029 0%, transparent 50%),
+    #0e141f;
+}
+
+body[data-theme="dark"] .ds-auth-ambient::before,
+body[data-theme="dark"] .ds-auth-ambient::after {
+  opacity: 0.24;
+}
+
+.ds-auth-card {
+  position: relative;
+  z-index: 1;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.ds-brand-glow {
+  position: relative;
+  overflow: hidden;
+}
+
+.ds-brand-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  transform: translateX(-120%);
+  animation: ds-sheen-sweep 4.5s ease-in-out infinite;
+}
+
+/* Inline button loading spinner (Login / Register) */
+.ds-btn-spinner-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ds-btn-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: ds-spin 0.65s linear infinite;
+}
+
+/* Crisp tactile micro-interactions across buttons, cards, modals & tables */
+.primary-button,
+.secondary-button,
+.row-action-icon {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    color 0.16s ease;
+}
+
+.primary-button:active:not(:disabled),
+.secondary-button:active:not(:disabled),
+.row-action-icon:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.panel,
+.metric-card,
+.chart-card {
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.ds-modal-backdrop {
+  animation: ds-backdrop-in 0.18s ease both;
+}
+
+.ai-drawer {
+  animation: ds-drawer-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: bottom right;
+}
+
+.data-table tbody tr td {
+  transition: background-color 0.14s ease;
+}
+
+.direction-card {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.direction-card:active {
+  transform: scale(0.985);
+}
+
+@keyframes ds-page-glide {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ds-step-slide {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ds-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ds-drawer-pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ds-aurora-drift-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(70px, 50px) scale(1.12); }
+}
+
+@keyframes ds-aurora-drift-b {
+  0%, 100% { transform: translate(0, 0) scale(1.05); }
+  50% { transform: translate(-65px, -45px) scale(0.95); }
+}
+
+@keyframes ds-sheen-sweep {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+@keyframes ds-spin {
+  to { transform: rotate(360deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .money-loader-inline,
   .ds-fade-up,
+  .ds-page-enter,
+  .ds-form-step-enter,
+  .ds-auth-ambient::before,
+  .ds-auth-ambient::after,
+  .ds-brand-glow::after,
+  .ds-btn-spinner,
+  .ds-modal-backdrop,
   .profile-completion-banner,
   .profile-completion-fill,
   .overview-net-position::after,
   .ds-modal,
-  .ai-drawer {
+  .ai-drawer,
+  .ai-fab,
+  .fuse-mobile-menu {
     animation: none !important;
     transition: none !important;
   }

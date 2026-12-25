@@ -57,7 +57,11 @@ export function DataTable<Row>({
                 </AppTooltip>
               </th>
             ))}
-            {actions && <th scope="col">{actions.label}</th>}
+            {actions && (
+              <th scope="col" className="sticky-actions-col align-right">
+                {actions.label}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -72,7 +76,9 @@ export function DataTable<Row>({
                 </td>
               ))}
               {actions && (
-                <td className="row-actions-cell">{actions.render(row)}</td>
+                <td className="row-actions-cell sticky-actions-col">
+                  {actions.render(row)}
+                </td>
               )}
             </tr>
           ))}

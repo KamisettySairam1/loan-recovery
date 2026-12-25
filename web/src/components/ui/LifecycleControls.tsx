@@ -1,4 +1,5 @@
 import type { LifecycleFilters, LifecyclePatch, LifecycleRecord } from "../../shared/lifecycle";
+import { ActionIconButton } from "./ActionIcon";
 
 type LifecycleFilterControlsProps = {
   filters: LifecycleFilters;
@@ -67,15 +68,14 @@ export function LifecycleRowActions<RecordType extends LifecycleRecord>({
   }
 
   return (
-    <button
-      className="row-action-button"
-      type="button"
-      aria-label={`${record.is_active ? "Disable" : "Enable"} record`}
-      aria-pressed={record.is_active}
+    <ActionIconButton
+      icon={record.is_active ? "pause" : "play"}
+      tooltip={record.is_active ? "Disable" : "Enable"}
+      ariaLabel={`${record.is_active ? "Disable" : "Enable"} record`}
+      pressed={record.is_active}
+      tone={record.is_active ? "default" : "success"}
       onClick={() => onToggle({ is_active: !record.is_active })}
       disabled={disabled}
-    >
-      {record.is_active ? "Disable" : "Enable"}
-    </button>
+    />
   );
 }
