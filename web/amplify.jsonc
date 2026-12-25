@@ -1,0 +1,10 @@
+{
+  "name": "dhansetu",
+  "spa_fallback": "/index.html",
+  "routes": {
+    "/api/:rest*": {
+      "status": 200,
+      "to": "https://dhansetu-jytr.onrender.com/api/:rest*"
+    }
+  }
+}
