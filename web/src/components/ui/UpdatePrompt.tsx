@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiBaseUrl } from "../../shared/apiBaseUrl";
 import { useModalScrollLock } from "./useModalScrollLock";
 
@@ -81,6 +81,8 @@ function extractTimestamp(payload: VersionPayload): number | null {
  */
 export function UpdatePrompt() {
   const [popupVersion, setPopupVersion] = useState<string | null>(null);
+  const lastCheckAtRef = useRef(0);
+  const checkingRef = useRef(false);
 
   // Strip temporary ?_v= cache-bust parameter after clicking Refresh.
   useEffect(() => {
@@ -91,60 +93,73 @@ export function UpdatePrompt() {
     }
   }, []);
 
-  const checkForUpdate = useCallback(async () => {
+  const checkForUpdate = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (checkingRef.current) return;
+    if (!force && now - lastCheckAtRef.current < 1500) return;
+    lastCheckAtRef.current = now;
+    checkingRef.current = true;
+
     const currentTs = getRunningBuildTimestamp();
     const currentCommit = getMetaContent("app-build-commit");
-    if (!currentTs && !currentCommit) return;
+    if (!currentTs && !currentCommit) {
+      checkingRef.current = false;
+      return;
+    }
 
     const seenTs = getSeenTimestamp();
     const seenCommit = getSeenCommit();
 
-    // 1. Check frontend /version.json (strict 13-digit epoch ms comparison)
     try {
-      const response = await fetch(`/version.json?t=${Date.now()}`, {
-        cache: "no-store",
-      });
-      if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) {
-        const data = (await response.json()) as VersionPayload;
-        const latestTs = extractTimestamp(data);
-        if (latestTs && currentTs) {
-          if (latestTs <= currentTs) {
-            if (currentTs > seenTs) setSeenTimestamp(currentTs);
-          } else if (latestTs > seenTs) {
-            setSeenTimestamp(latestTs);
-            if (data.commit) setSeenCommit(data.commit);
-            setPopupVersion(String(latestTs));
-            return;
-          }
-        }
-      }
-    } catch {
-      // Fall through to un-cached API check below.
-    }
-
-    // 2. Fallback check against un-cached API endpoint (bypasses Amplify CloudFront cache!)
-    if (currentCommit) {
+      // 1. Check frontend /version.json (strict 13-digit epoch ms comparison)
       try {
-        const apiBase = getApiBaseUrl();
-        const apiRes = await fetch(`${apiBase}/features/version/?t=${Date.now()}`, {
+        const response = await fetch(`/version.json?t=${Date.now()}`, {
           cache: "no-store",
         });
-        if (apiRes.ok && (apiRes.headers.get("content-type") ?? "").includes("json")) {
-          const apiData = (await apiRes.json()) as VersionPayload;
-          const latestCommit = apiData.commit?.trim() ?? "";
-          if (latestCommit && latestCommit !== currentCommit && latestCommit !== seenCommit) {
-            setSeenCommit(latestCommit);
-            setPopupVersion(latestCommit);
+        if (response.ok && (response.headers.get("content-type") ?? "").includes("json")) {
+          const data = (await response.json()) as VersionPayload;
+          const latestTs = extractTimestamp(data);
+          if (latestTs && currentTs) {
+            if (latestTs <= currentTs) {
+              if (currentTs > seenTs) setSeenTimestamp(currentTs);
+            } else if (latestTs > seenTs) {
+              setSeenTimestamp(latestTs);
+              if (data.commit) setSeenCommit(data.commit);
+              setPopupVersion(String(latestTs));
+              return;
+            }
           }
         }
       } catch {
-        // Ignore transient network errors silently.
+        // Fall through to un-cached API check below.
       }
+
+      // 2. Check un-cached API endpoint (bypasses Amplify CloudFront cache!)
+      if (currentCommit) {
+        try {
+          const apiBase = getApiBaseUrl();
+          const apiRes = await fetch(`${apiBase}/features/version/?t=${Date.now()}`, {
+            cache: "no-store",
+          });
+          if (apiRes.ok && (apiRes.headers.get("content-type") ?? "").includes("json")) {
+            const apiData = (await apiRes.json()) as VersionPayload;
+            const latestCommit = apiData.commit?.trim() ?? "";
+            if (latestCommit && latestCommit !== currentCommit && latestCommit !== seenCommit) {
+              setSeenCommit(latestCommit);
+              setPopupVersion(latestCommit);
+            }
+          }
+        } catch {
+          // Ignore transient network errors silently.
+        }
+      }
+    } finally {
+      checkingRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    void checkForUpdate();
+    void checkForUpdate(true);
 
     const timer = window.setInterval(() => {
       void checkForUpdate();
