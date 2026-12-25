@@ -589,8 +589,8 @@ class ForgotPasswordView(APIView):
     def post(self, request):
         import secrets
         from datetime import timedelta
-        from django.core.mail import send_mail
         from django.utils import timezone
+        from apps.core.email_service import is_email_configured, send_app_email
 
         serializer = ForgotPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -608,8 +608,8 @@ class ForgotPasswordView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        email_host = getattr(settings, "EMAIL_HOST", "").strip()
-        if not email_host and not settings.DEBUG:
+        email_configured = is_email_configured()
+        if not email_configured and not settings.DEBUG:
             return Response(
                 {"detail": "Email delivery is not configured on this server yet. Please contact support or use Change password if you know your old password."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -651,22 +651,27 @@ class ForgotPasswordView(APIView):
             f"This code expires in {self.OTP_TTL_MINUTES} minutes. "
             "If you did not request a password reset, you can safely ignore this email."
         )
-        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@dhansetu.local")
         try:
-            send_mail(subject, body, from_email, [email], fail_silently=False)
+            provider = send_app_email(subject=subject, body=body, recipient=email)
         except Exception:
             PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
             return Response(
-                {"detail": "We couldn't send the verification email right now. Please try again in a moment."},
+                {
+                    "detail": (
+                        "We couldn't send the verification email right now. "
+                        "If running on Render Free, use BREVO_API_KEY or RESEND_API_KEY "
+                        "(SMTP ports 25/465/587 are blocked on Render Free)."
+                    )
+                },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        if not email_host and settings.DEBUG:
+        if provider == "console" and settings.DEBUG:
             return Response(
                 {
                     "detail": (
                         "Verification code generated (valid for "
-                        f"{self.OTP_TTL_MINUTES} minutes). SMTP is not configured locally, "
+                        f"{self.OTP_TTL_MINUTES} minutes). Email provider is not configured locally, "
                         "so check your Django backend terminal for the code."
                     ),
                     "dev_delivery": "console",

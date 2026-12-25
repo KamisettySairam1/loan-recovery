@@ -5,21 +5,22 @@ import urllib.parse
 import urllib.request
 
 from django.conf import settings
-from django.core.mail import send_mail
 
+from apps.core.email_service import get_email_provider, is_email_configured, send_app_email
 from apps.core.encryption import encrypt_text, mask_email, mask_phone
 from .models import CommunicationLog
 
 
 def get_channel_status() -> dict:
-    smtp_configured = bool(getattr(settings, "EMAIL_HOST", "").strip())
+    email_configured = is_email_configured()
+    email_mode = get_email_provider()
     whatsapp_configured = bool(
         getattr(settings, "WHATSAPP_ACCESS_TOKEN", "").strip()
         and getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "").strip()
     )
     return {
-        "email_configured": smtp_configured,
-        "email_mode": "smtp" if smtp_configured else "console_dev",
+        "email_configured": email_configured,
+        "email_mode": "console_dev" if email_mode == "console" else email_mode,
         "whatsapp_configured": whatsapp_configured,
         "whatsapp_mode": "whatsapp_cloud" if whatsapp_configured else "whatsapp_link",
     }
@@ -33,22 +34,20 @@ def dispatch_email(
     entity_type: str = "general",
     entity_id: str = "",
 ) -> CommunicationLog:
-    smtp_configured = bool(getattr(settings, "EMAIL_HOST", "").strip())
-    provider = "smtp" if smtp_configured else "console"
-    log_status = CommunicationLog.Status.SENT if smtp_configured else CommunicationLog.Status.LOGGED_LOCAL
+    email_configured = is_email_configured()
+    provider = get_email_provider()
+    log_status = CommunicationLog.Status.SENT if email_configured else CommunicationLog.Status.LOGGED_LOCAL
     error_message = ""
 
-    if not smtp_configured and not settings.DEBUG:
+    if not email_configured and not settings.DEBUG:
         log_status = CommunicationLog.Status.FAILED
-        error_message = "SMTP email provider is not configured on this server."
+        error_message = "Email provider is not configured on this server."
     else:
         try:
-            send_mail(
+            provider = send_app_email(
                 subject=subject,
-                message=message,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[recipient],
-                fail_silently=False,
+                body=message,
+                recipient=recipient,
             )
         except Exception as exc:  # pragma: no cover - network/SMTP failure path
             log_status = CommunicationLog.Status.FAILED
