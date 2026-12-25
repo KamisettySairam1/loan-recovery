@@ -54,7 +54,13 @@ function ProtectedApp() {
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-  return <AppShell><Outlet /></AppShell>;
+  return (
+    <AppShell>
+      <div key={location.pathname} className="ds-page-enter">
+        <Outlet />
+      </div>
+    </AppShell>
+  );
 }
 
 function App() {

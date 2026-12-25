@@ -2,9 +2,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useFeatureConfig } from "../../../app/FeatureConfigContext";
 import { useSession } from "../../../app/SessionContext";
+import { useCustomAlert } from "../../../components/ui/CustomAlertService";
 import { FormField } from "../../../components/ui/FormField";
 import { ApiError } from "../../../shared/api";
-import { fetchGoogleAuthConfig, type GoogleAuthConfig, type TrackedSession } from "../api";
+import {
+  changePasswordWithCredentials,
+  fetchCsrfToken,
+  fetchGoogleAuthConfig,
+  requestPasswordResetOtp,
+  resetPasswordWithOtp,
+  type GoogleAuthConfig,
+  type TrackedSession,
+} from "../api";
 
 type AccessPageProps = {
   mode: "login" | "register";
@@ -88,15 +97,28 @@ function GoogleLogo() {
 
 export function AccessPage({ mode }: AccessPageProps) {
   const { user, login, loginWithGoogle, register, error, loading } = useSession();
+  const { showAlert } = useCustomAlert();
   const { getMeta, isEnabled } = useFeatureConfig();
   const brandMeta = getMeta("brand");
   const brandName = String(brandMeta.display_name || "DhanSetu");
   const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
   const googleAuthEnabled = isEnabled("google_auth");
   const googleAuthLabel = String(getMeta("google_auth").display_name || "Continue with Google");
+  const [authView, setAuthView] = useState<"default" | "forgot" | "change">("default");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [regeneratingOtp, setRegeneratingOtp] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changeIdentifier, setChangeIdentifier] = useState("");
+  const [oldPassword, setOldPassword] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [googleConfig, setGoogleConfig] = useState<GoogleAuthConfig | null>(null);
@@ -111,12 +133,32 @@ export function AccessPage({ mode }: AccessPageProps) {
   const page = copy[mode];
 
   useEffect(() => {
+    setAuthView("default");
     setUsername("");
     setEmail("");
     setPassword("");
+    setForgotEmail("");
+    setForgotStep("request");
+    setForgotOtp("");
+    setResendCooldown(0);
+    setRegeneratingOtp(false);
+    setNewPassword("");
+    setConfirmPassword("");
+    setChangeIdentifier("");
+    setOldPassword("");
+    setStatusMessage("");
+    setFormError("");
     setFieldErrors({});
     setDeviceConflict(null);
   }, [mode]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((seconds) => (seconds <= 1 ? 0 : seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,7 +188,10 @@ export function AccessPage({ mode }: AccessPageProps) {
           setSubmitting(true);
           setDeviceConflict(null);
           void loginWithGoogle(cred).then(
-            () => navigate(redirectTo, { replace: true }),
+            () => {
+              showAlert(`Welcome back to ${brandName}!`, "success");
+              navigate(redirectTo, { replace: true });
+            },
             (requestError: unknown) => {
               if (
                 requestError instanceof ApiError &&
@@ -161,6 +206,11 @@ export function AccessPage({ mode }: AccessPageProps) {
                   sessions: payload.active_sessions ?? [],
                   pendingGoogleCredential: cred,
                 });
+                showAlert(requestError.message, "warning");
+              } else {
+                const msg =
+                  requestError instanceof Error ? requestError.message : "Google sign-in failed.";
+                showAlert(msg, "error");
               }
               setSubmitting(false);
             },
@@ -208,16 +258,41 @@ export function AccessPage({ mode }: AccessPageProps) {
 
   if (!loading && user) return <Navigate to="/overview" replace />;
 
+  function switchAuthView(nextView: "default" | "forgot" | "change") {
+    setAuthView(nextView);
+    setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
+    setDeviceConflict(null);
+    setNewPassword("");
+    setConfirmPassword("");
+    setOldPassword("");
+    setForgotOtp("");
+    if (nextView === "forgot") {
+      setForgotStep("request");
+      if (!forgotEmail && username.includes("@")) {
+        setForgotEmail(username.trim().toLowerCase());
+      }
+    }
+    if (nextView === "change" && !changeIdentifier && username.trim()) {
+      setChangeIdentifier(username.trim());
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
     setDeviceConflict(null);
     try {
       if (mode === "login") {
         await login({ username, password });
+        showAlert(`Signed in to ${brandName}.`, "success");
       } else {
         await register({ username, email, password });
+        showAlert("Account created successfully! Welcome to DhanSetu.", "success");
       }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
       navigate(redirectTo, { replace: true });
@@ -235,8 +310,185 @@ export function AccessPage({ mode }: AccessPageProps) {
             message: requestError.message,
             sessions: payload.active_sessions ?? [],
           });
+          showAlert(requestError.message, "warning");
+        } else {
+          showAlert(requestError.message, "error");
         }
+      } else {
+        showAlert("Could not complete request. Please try again.", "error");
       }
+      setSubmitting(false);
+    }
+  }
+
+  async function handleForgotRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
+    try {
+      const csrfToken = await fetchCsrfToken();
+      const result = await requestPasswordResetOtp(forgotEmail.trim().toLowerCase(), csrfToken);
+      setForgotStep("verify");
+      setForgotOtp("");
+      setResendCooldown(30);
+      setStatusMessage(result.detail);
+      showAlert(result.detail, "success");
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        if (
+          requestError.status === 429 &&
+          typeof requestError.payload === "object" &&
+          requestError.payload !== null
+        ) {
+          const retryAfter = Number(
+            (requestError.payload as { retry_after?: number }).retry_after,
+          );
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            setResendCooldown(Math.ceil(retryAfter));
+          }
+        }
+        setFieldErrors(requestError.fieldErrors);
+        setFormError(requestError.message);
+        showAlert(requestError.message, "error");
+      } else {
+        const msg = "Could not send verification OTP. Please try again.";
+        setFormError(msg);
+        showAlert(msg, "error");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRegenerateOtp() {
+    if (resendCooldown > 0 || regeneratingOtp) return;
+    setRegeneratingOtp(true);
+    setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
+    try {
+      const csrfToken = await fetchCsrfToken();
+      const result = await requestPasswordResetOtp(forgotEmail.trim().toLowerCase(), csrfToken);
+      setForgotOtp("");
+      setResendCooldown(30);
+      setStatusMessage(result.detail);
+      showAlert("New OTP generated and previous code invalidated.", "success");
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        if (
+          requestError.status === 429 &&
+          typeof requestError.payload === "object" &&
+          requestError.payload !== null
+        ) {
+          const retryAfter = Number(
+            (requestError.payload as { retry_after?: number }).retry_after,
+          );
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            setResendCooldown(Math.ceil(retryAfter));
+          }
+        }
+        setFormError(requestError.message);
+        showAlert(requestError.message, requestError.status === 429 ? "warning" : "error");
+      } else {
+        const msg = "Could not regenerate OTP. Please try again.";
+        setFormError(msg);
+        showAlert(msg, "error");
+      }
+    } finally {
+      setRegeneratingOtp(false);
+    }
+  }
+
+  async function handleForgotReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      const msg = "New password and confirmation do not match.";
+      setFieldErrors({ confirm_password: msg });
+      setFormError(msg);
+      showAlert(msg, "warning");
+      return;
+    }
+    setSubmitting(true);
+    setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
+    try {
+      const csrfToken = await fetchCsrfToken();
+      const result = await resetPasswordWithOtp(
+        {
+          email: forgotEmail.trim().toLowerCase(),
+          otp: forgotOtp.trim(),
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        },
+        csrfToken,
+      );
+      showAlert(result.detail, "success");
+      setAuthView("default");
+      setForgotStep("request");
+      setForgotOtp("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setStatusMessage(result.detail);
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        setFieldErrors(requestError.fieldErrors);
+        setFormError(requestError.message);
+        showAlert(requestError.message, "error");
+      } else {
+        const msg = "Could not reset password. Please try again.";
+        setFormError(msg);
+        showAlert(msg, "error");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCredentialPasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      const msg = "New password and confirmation do not match.";
+      setFieldErrors({ confirm_password: msg });
+      setFormError(msg);
+      showAlert(msg, "warning");
+      return;
+    }
+    setSubmitting(true);
+    setFieldErrors({});
+    setFormError("");
+    setStatusMessage("");
+    try {
+      const csrfToken = await fetchCsrfToken();
+      const result = await changePasswordWithCredentials(
+        {
+          identifier: changeIdentifier.trim(),
+          old_password: oldPassword,
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        },
+        csrfToken,
+      );
+      showAlert(result.detail, "success");
+      setUsername(changeIdentifier.trim());
+      setAuthView("default");
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setStatusMessage(result.detail);
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        setFieldErrors(requestError.fieldErrors);
+        setFormError(requestError.message);
+        showAlert(requestError.message, "error");
+      } else {
+        const msg = "Could not change password. Please try again.";
+        setFormError(msg);
+        showAlert(msg, "error");
+      }
+    } finally {
       setSubmitting(false);
     }
   }
@@ -252,24 +504,60 @@ export function AccessPage({ mode }: AccessPageProps) {
         await login({ username, password, replace_oldest: true });
       }
       setDeviceConflict(null);
+      showAlert("Oldest device signed out. Welcome back!", "success");
       navigate(redirectTo, { replace: true });
-    } catch {
+    } catch (requestError) {
+      const msg =
+        requestError instanceof Error ? requestError.message : "Could not replace oldest device.";
+      showAlert(msg, "error");
       setSubmitting(false);
     }
   }
 
+  const cardEyebrow =
+    mode === "login" && authView === "forgot"
+      ? "ACCOUNT RECOVERY"
+      : mode === "login" && authView === "change"
+        ? "SECURITY"
+        : page.eyebrow;
+
+  const cardTitle =
+    mode === "login" && authView === "forgot"
+      ? forgotStep === "request"
+        ? "Reset your password"
+        : "Verify OTP & set password"
+      : mode === "login" && authView === "change"
+        ? "Change password"
+        : mode === "login"
+          ? `Sign in to ${brandName}`
+          : page.title;
+
+  const cardDescription =
+    mode === "login" && authView === "forgot"
+      ? forgotStep === "request"
+        ? "Enter your registered email address and we'll send a 6-digit verification code."
+        : "Enter the 6-digit code sent to your email along with your new password."
+      : mode === "login" && authView === "change"
+        ? "Update your password using your current credentials."
+        : page.description;
+
   return (
-    <main className="access-page">
-      <section className="access-card ds-fade-up">
+    <main className="access-page ds-auth-ambient">
+      <section className="access-card ds-fade-up ds-auth-card">
         <Link className="brand access-brand" to="/overview">
-          <span className="brand-mark">{brandMark}</span>
+          <span className="brand-mark ds-brand-glow">{brandMark}</span>
           <span>{brandName}</span>
         </Link>
-        <p className="eyebrow">{page.eyebrow}</p>
-        <h1>{mode === "login" ? `Sign in to ${brandName}` : page.title}</h1>
-        <p className="access-description">{page.description}</p>
-        {error && <div className="inline-alert" role="alert">{error}</div>}
-        {deviceConflict && (
+        <div key={`${mode}-${authView}-${forgotStep}`} className="ds-form-step-enter">
+        <p className="eyebrow">{cardEyebrow}</p>
+        <h1>{cardTitle}</h1>
+        <p className="access-description">{cardDescription}</p>
+        {authView === "default" && error && (
+          <div className="inline-alert" role="alert">{error}</div>
+        )}
+        {formError && <div className="inline-alert" role="alert">{formError}</div>}
+        {statusMessage && <div className="access-info-box" role="status">{statusMessage}</div>}
+        {authView === "default" && deviceConflict && (
           <div className="approval-card" style={{ marginBottom: 14 }}>
             <strong>Active device limit reached</strong>
             <p className="approval-meta">{deviceConflict.message}</p>
@@ -288,58 +576,296 @@ export function AccessPage({ mode }: AccessPageProps) {
             </button>
           </div>
         )}
-        <form
-          className="access-form"
-          autoComplete="off"
-          onSubmit={(event) => void handleSubmit(event)}
-        >
-          <FormField
-            id="username"
-            label="Username"
-            autoComplete="off"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            error={fieldErrors.username}
-            required
-          />
-          {mode === "register" && (
-            <FormField
-              id="email"
-              label="Email address"
-              type="email"
+
+        {mode === "login" && authView === "forgot" ? (
+          forgotStep === "request" ? (
+            <form
+              className="access-form"
               autoComplete="off"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={fieldErrors.email}
+              onSubmit={(event) => void handleForgotRequest(event)}
+            >
+              <FormField
+                id="forgot_email"
+                label="Registered email address"
+                type="email"
+                autoComplete="off"
+                value={forgotEmail}
+                onChange={(event) => setForgotEmail(event.target.value)}
+                error={fieldErrors.email}
+                required
+              />
+              <button
+                className="primary-button access-submit"
+                type="submit"
+                disabled={submitting}
+              >
+                {submitting ? "Sending OTP…" : "Send verification OTP"}
+              </button>
+              <div className="access-links-row">
+                <button
+                  className="access-link-button"
+                  type="button"
+                  onClick={() => switchAuthView("default")}
+                >
+                  ← Back to sign in
+                </button>
+                <button
+                  className="access-link-button"
+                  type="button"
+                  onClick={() => switchAuthView("change")}
+                >
+                  Know your old password?
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form
+              className="access-form"
+              autoComplete="off"
+              onSubmit={(event) => void handleForgotReset(event)}
+            >
+              <FormField
+                id="forgot_email_readonly"
+                label="Email address"
+                type="email"
+                value={forgotEmail}
+                disabled
+              />
+              <FormField
+                id="forgot_otp"
+                label="6-digit verification OTP"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete="one-time-code"
+                placeholder="Enter 6-digit code"
+                value={forgotOtp}
+                onChange={(event) =>
+                  setForgotOtp(event.target.value.replace(/\D+/g, "").slice(0, 6))
+                }
+                error={fieldErrors.otp}
+                required
+              />
+              <div className="access-links-row" style={{ marginTop: -8 }}>
+                <span className="password-guidance" style={{ margin: 0 }}>
+                  Didn&apos;t receive the code or expired?
+                </span>
+                <button
+                  className="access-link-button"
+                  type="button"
+                  disabled={submitting || regeneratingOtp || resendCooldown > 0}
+                  onClick={() => void handleRegenerateOtp()}
+                >
+                  {regeneratingOtp
+                    ? "Regenerating…"
+                    : resendCooldown > 0
+                      ? `Regenerate OTP in ${resendCooldown}s`
+                      : "Regenerate OTP"}
+                </button>
+              </div>
+              <FormField
+                id="reset_new_password"
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                error={fieldErrors.new_password}
+                minLength={8}
+                required
+              />
+              <FormField
+                id="reset_confirm_password"
+                label="Confirm new password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                error={fieldErrors.confirm_password}
+                minLength={8}
+                required
+              />
+              <button
+                className="primary-button access-submit"
+                type="submit"
+                disabled={submitting}
+              >
+                {submitting ? "Resetting…" : "Reset password"}
+              </button>
+              <div className="access-links-row">
+                <button
+                  className="access-link-button"
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setForgotStep("request");
+                    setForgotOtp("");
+                    setResendCooldown(0);
+                    setFieldErrors({});
+                    setFormError("");
+                  }}
+                >
+                  Change email
+                </button>
+                <button
+                  className="access-link-button"
+                  type="button"
+                  onClick={() => switchAuthView("default")}
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </form>
+          )
+        ) : mode === "login" && authView === "change" ? (
+          <form
+            className="access-form"
+            autoComplete="off"
+            onSubmit={(event) => void handleCredentialPasswordChange(event)}
+          >
+            <FormField
+              id="change_identifier"
+              label="Username or email"
+              autoComplete="off"
+              value={changeIdentifier}
+              onChange={(event) => setChangeIdentifier(event.target.value)}
+              error={fieldErrors.identifier}
               required
             />
-          )}
-          <FormField
-            id="password"
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            error={fieldErrors.password}
-            minLength={8}
-            required
-          />
-          {mode === "register" && (
-            <p className="password-guidance">
-              Use at least 8 characters and avoid a commonly used password.
-            </p>
-          )}
-          <button
-            className="primary-button access-submit"
-            type="submit"
-            disabled={submitting || loading}
+            <FormField
+              id="change_old_password"
+              label="Old password"
+              type="password"
+              autoComplete="new-password"
+              value={oldPassword}
+              onChange={(event) => setOldPassword(event.target.value)}
+              error={fieldErrors.old_password}
+              required
+            />
+            <FormField
+              id="change_new_password"
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              error={fieldErrors.new_password}
+              minLength={8}
+              required
+            />
+            <FormField
+              id="change_confirm_password"
+              label="Confirm new password"
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              error={fieldErrors.confirm_password}
+              minLength={8}
+              required
+            />
+            <button
+              className="primary-button access-submit"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Updating…" : "Update password"}
+            </button>
+            <div className="access-links-row">
+              <button
+                className="access-link-button"
+                type="button"
+                onClick={() => switchAuthView("default")}
+              >
+                ← Back to sign in
+              </button>
+              <button
+                className="access-link-button"
+                type="button"
+                onClick={() => switchAuthView("forgot")}
+              >
+                Forgot password?
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="access-form"
+            autoComplete="off"
+            onSubmit={(event) => void handleSubmit(event)}
           >
-            {submitting ? "Please wait…" : page.submit}
-          </button>
-        </form>
+            <FormField
+              id="username"
+              label="Username"
+              autoComplete="off"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              error={fieldErrors.username}
+              required
+            />
+            {mode === "register" && (
+              <FormField
+                id="email"
+                label="Email address"
+                type="email"
+                autoComplete="off"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                error={fieldErrors.email}
+                required
+              />
+            )}
+            <FormField
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              error={fieldErrors.password}
+              minLength={8}
+              required
+            />
+            {mode === "register" && (
+              <p className="password-guidance">
+                Use at least 8 characters and avoid a commonly used password.
+              </p>
+            )}
+            <button
+              className="primary-button access-submit"
+              type="submit"
+              disabled={submitting || loading}
+            >
+              {submitting ? (
+                <span className="ds-btn-spinner-wrap">
+                  <span className="ds-btn-spinner" aria-hidden="true" />
+                  {mode === "login" ? "Signing in…" : "Creating account…"}
+                </span>
+              ) : (
+                page.submit
+              )}
+            </button>
+            {mode === "login" && (
+              <div className="access-links-row">
+                <button
+                  className="access-link-button"
+                  type="button"
+                  onClick={() => switchAuthView("forgot")}
+                >
+                  Forgot password?
+                </button>
+                <button
+                  className="access-link-button"
+                  type="button"
+                  onClick={() => switchAuthView("change")}
+                >
+                  Change password
+                </button>
+              </div>
+            )}
+          </form>
+        )}
 
-        {googleAuthEnabled && (
+        {authView === "default" && googleAuthEnabled && (
           <>
             <div className="auth-divider" aria-hidden="true">or</div>
             <div className="google-signin-section">
@@ -368,6 +894,7 @@ export function AccessPage({ mode }: AccessPageProps) {
         <p className="access-switch">
           {mode === "login" ? `New to ${brandName}?` : page.switchText} <Link to={page.switchPath}>{page.switchLabel}</Link>
         </p>
+        </div>
       </section>
     </main>
   );

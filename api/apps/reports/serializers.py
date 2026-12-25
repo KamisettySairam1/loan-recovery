@@ -29,6 +29,8 @@ class FinancialSummarySerializer(serializers.Serializer):
         allow_null=True,
     )
     income = serializers.DecimalField(max_digits=20, decimal_places=2)
+    base_monthly_income = serializers.DecimalField(max_digits=20, decimal_places=2)
+    additional_income = serializers.DecimalField(max_digits=20, decimal_places=2)
     expenses = serializers.DecimalField(max_digits=20, decimal_places=2)
     balance = serializers.DecimalField(max_digits=20, decimal_places=2)
     assets = serializers.DecimalField(max_digits=20, decimal_places=2)

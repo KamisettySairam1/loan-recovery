@@ -59,7 +59,10 @@ class FinancialSummaryView(APIView):
             income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
             expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
         )
-        income = current_totals["income"] or Decimal("0.00")
+        monthly_take_home_income = request.user.monthly_take_home_income
+        base_monthly_income = monthly_take_home_income or Decimal("0.00")
+        additional_income = current_totals["income"] or Decimal("0.00")
+        income = base_monthly_income + additional_income
         expenses = current_totals["expenses"] or Decimal("0.00")
         category_breakdown = list(
             current_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
@@ -95,7 +98,8 @@ class FinancialSummaryView(APIView):
         cash_flow = [
             {
                 "month": month_abbr[month.month],
-                "income": monthly_by_date.get(month, {}).get("income") or Decimal("0.00"),
+                "income": base_monthly_income
+                + (monthly_by_date.get(month, {}).get("income") or Decimal("0.00")),
                 "expenses": monthly_by_date.get(month, {}).get("expenses") or Decimal("0.00"),
             }
             for month in six_month_window(today)
@@ -136,16 +140,17 @@ class FinancialSummaryView(APIView):
             if income
             else Decimal("0.00")
         )
-        monthly_take_home_income = request.user.monthly_take_home_income
         payload = {
             "annual_gross_income": request.user.annual_gross_income,
             "monthly_take_home_income": monthly_take_home_income,
             "estimated_monthly_surplus": (
-                monthly_take_home_income - expenses
-                if monthly_take_home_income is not None
+                income - expenses
+                if monthly_take_home_income is not None or additional_income > 0
                 else None
             ),
             "income": income,
+            "base_monthly_income": base_monthly_income,
+            "additional_income": additional_income,
             "expenses": expenses,
             "balance": balance,
             "assets": assets,

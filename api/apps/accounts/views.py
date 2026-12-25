@@ -14,11 +14,14 @@ from .google_auth import (
     generate_unique_username,
     verify_google_id_token,
 )
-from .models import UserSession
+from .models import PasswordResetOTP, UserSession
 from .serializers import (
+    CredentialPasswordChangeSerializer,
+    ForgotPasswordSerializer,
     PasswordChangeSerializer,
     ProfileSerializer,
     RegistrationSerializer,
+    ResetPasswordSerializer,
 )
 from .session_service import (
     check_device_limit,
@@ -86,7 +89,14 @@ class SessionView(APIView):
 
     def get(self, request):
         if not request.user.is_authenticated:
-            return Response({"authenticated": False})
+            payload = {"authenticated": False}
+            raw_request = getattr(request, "_request", request)
+            end_reason = getattr(raw_request, "ds_session_end_reason", None)
+            end_message = getattr(raw_request, "ds_session_end_message", None)
+            if end_reason and end_message:
+                payload["session_end_reason"] = end_reason
+                payload["session_end_message"] = end_message
+            return Response(payload)
         return Response(_session_payload(request.user, request))
 
 
@@ -418,27 +428,40 @@ class KycUploadView(APIView):
         address = request.data.get("address")
         if address is not None:
             cleaned_address = str(address).strip()[:500]
-            user.address_encrypted = encrypt_text(cleaned_address) if cleaned_address else ""
-            update_fields.append("address_encrypted")
+            if cleaned_address:
+                user.address_encrypted = encrypt_text(cleaned_address)
+                update_fields.append("address_encrypted")
 
-        if update_fields:
-            if (
-                user.aadhaar_front_encrypted
-                and user.profile_photo_encrypted
-                and user.kyc_status == user.KycStatus.UNVERIFIED
-            ):
-                user.kyc_status = user.KycStatus.PENDING
-                update_fields.append("kyc_status")
-            user.save(update_fields=list(set(update_fields)))
-            create_notification(
-                user,
-                kind="kyc",
-                title="Verification documents updated",
-                message=f"Your profile is now {compute_profile_completion(user)['percentage']}% complete (pending verification).",
-                action_path="/settings",
-                entity_type="user",
-                entity_display_id=user.display_id,
+        for field_name, max_len in (("city", 100), ("postal_code", 20), ("country", 100)):
+            if field_name in request.data and request.data.get(field_name) is not None:
+                cleaned_val = str(request.data.get(field_name)).strip()[:max_len]
+                if cleaned_val != (getattr(user, field_name) or ""):
+                    setattr(user, field_name, cleaned_val)
+                    update_fields.append(field_name)
+
+        if not update_fields:
+            return Response(
+                {"detail": "No changes detected. Update at least one field or upload a document before saving."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if (
+            user.aadhaar_front_encrypted
+            and user.profile_photo_encrypted
+            and user.kyc_status == user.KycStatus.UNVERIFIED
+        ):
+            user.kyc_status = user.KycStatus.PENDING
+            update_fields.append("kyc_status")
+        user.save(update_fields=list(set(update_fields)))
+        create_notification(
+            user,
+            kind="kyc",
+            title="Verification documents updated",
+            message=f"Your profile is now {compute_profile_completion(user)['percentage']}% complete (pending verification).",
+            action_path="/settings",
+            entity_type="user",
+            entity_display_id=user.display_id,
+        )
 
         return Response(ProfileSerializer(user).data)
 
@@ -553,3 +576,213 @@ class PasswordChangeView(APIView):
         user = serializer.save()
         update_session_auth_hash(request, user)
         return Response({"detail": "Password updated successfully."})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class ForgotPasswordView(APIView):
+    """Generates a 10-minute hashed 6-digit OTP and emails it for password reset."""
+
+    permission_classes = [permissions.AllowAny]
+    OTP_TTL_MINUTES = 10
+    RESEND_COOLDOWN_SECONDS = 30
+
+    def post(self, request):
+        import secrets
+        from datetime import timedelta
+        from django.core.mail import send_mail
+        from django.utils import timezone
+
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        user = get_user_model().objects.filter(
+            email__iexact=email,
+            is_active=True,
+            is_current=True,
+            is_deleted=False,
+        ).first()
+        if user is None:
+            return Response(
+                {"email": ["No active account is registered with this email address."]},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        email_host = getattr(settings, "EMAIL_HOST", "").strip()
+        if not email_host and not settings.DEBUG:
+            return Response(
+                {"detail": "Email delivery is not configured on this server yet. Please contact support or use Change password if you know your old password."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        now = timezone.now()
+        recent = (
+            PasswordResetOTP.objects.filter(user=user, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+        if recent is not None:
+            elapsed = (now - recent.created_at).total_seconds()
+            if elapsed < self.RESEND_COOLDOWN_SECONDS:
+                wait_seconds = max(1, int(self.RESEND_COOLDOWN_SECONDS - elapsed))
+                return Response(
+                    {
+                        "detail": f"Please wait {wait_seconds} seconds before regenerating a new code.",
+                        "retry_after": wait_seconds,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+        # Invalidate previous unused OTPs for this user
+        PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
+        PasswordResetOTP.objects.create(
+            user=user,
+            email=email,
+            otp_hash=hash_value(f"{email}:{otp_code}"),
+            expires_at=now + timedelta(minutes=self.OTP_TTL_MINUTES),
+        )
+
+        subject = "DhanSetu — Password Reset Verification Code"
+        body = (
+            f"Hello {user.first_name or user.username},\n\n"
+            f"Your 6-digit verification code to reset your DhanSetu password is: {otp_code}\n\n"
+            f"This code expires in {self.OTP_TTL_MINUTES} minutes. "
+            "If you did not request a password reset, you can safely ignore this email."
+        )
+        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@dhansetu.local")
+        try:
+            send_mail(subject, body, from_email, [email], fail_silently=False)
+        except Exception:
+            PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+            return Response(
+                {"detail": "We couldn't send the verification email right now. Please try again in a moment."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if not email_host and settings.DEBUG:
+            return Response(
+                {
+                    "detail": (
+                        "Verification code generated (valid for "
+                        f"{self.OTP_TTL_MINUTES} minutes). SMTP is not configured locally, "
+                        "so check your Django backend terminal for the code."
+                    ),
+                    "dev_delivery": "console",
+                }
+            )
+
+        return Response(
+            {
+                "detail": (
+                    f"A 6-digit verification code has been sent to {email} "
+                    f"(valid for {self.OTP_TTL_MINUTES} minutes)."
+                )
+            }
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class ResetPasswordView(APIView):
+    """Verifies the hashed email OTP and updates the user's password."""
+
+    permission_classes = [permissions.AllowAny]
+    MAX_ATTEMPTS = 5
+
+    def post(self, request):
+        import hmac
+        from django.utils import timezone
+
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        otp = serializer.validated_data["otp"]
+        new_password = serializer.validated_data["new_password"]
+
+        now = timezone.now()
+        record = (
+            PasswordResetOTP.objects.select_related("user")
+            .filter(email__iexact=email, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+        if record is None or record.expires_at <= now:
+            return Response(
+                {"otp": ["Verification code is invalid or expired. Please request a new code."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if record.attempts >= self.MAX_ATTEMPTS:
+            record.is_used = True
+            record.save(update_fields=["is_used"])
+            return Response(
+                {"otp": ["Too many incorrect attempts. Please request a new verification code."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        expected_hash = hash_value(f"{email}:{otp}")
+        if not hmac.compare_digest(record.otp_hash, expected_hash):
+            record.attempts += 1
+            if record.attempts >= self.MAX_ATTEMPTS:
+                record.is_used = True
+                record.save(update_fields=["attempts", "is_used"])
+            else:
+                record.save(update_fields=["attempts"])
+            return Response(
+                {"otp": ["Incorrect verification code. Please check your email and try again."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = record.user
+        with transaction.atomic():
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+            record.is_used = True
+            record.save(update_fields=["is_used"])
+            UserSession.objects.filter(user=user, is_active=True).update(
+                is_active=False,
+                revoked_at=now,
+                revoked_reason="password_reset",
+            )
+        return Response(
+            {"detail": "Password reset successfully. You can now sign in with your new password."}
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class CredentialPasswordChangeView(APIView):
+    """Allows changing password directly from the login screen using old password."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        from django.utils import timezone
+
+        serializer = CredentialPasswordChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        identifier = serializer.validated_data["identifier"].strip()
+        old_password = serializer.validated_data["old_password"]
+        new_password = serializer.validated_data["new_password"]
+
+        User = get_user_model()
+        user = (
+            User.objects.filter(username__iexact=identifier, is_active=True).first()
+            or User.objects.filter(email__iexact=identifier, is_active=True).first()
+        )
+        if user is None or not user.check_password(old_password):
+            return Response(
+                {"old_password": ["Username/email or old password is incorrect."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+            UserSession.objects.filter(user=user, is_active=True).update(
+                is_active=False,
+                revoked_at=timezone.now(),
+                revoked_reason="password_changed",
+            )
+        return Response(
+            {"detail": "Password changed successfully. Please sign in with your new password."}
+        )

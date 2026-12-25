@@ -9,6 +9,10 @@ class Reminder(VersionedRecord):
         OPEN = "open", "Open"
         COMPLETED = "completed", "Completed"
 
+    class RecipientType(models.TextChoices):
+        SELF = "self", "For me"
+        OTHER = "other", "For someone else"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -17,6 +21,14 @@ class Reminder(VersionedRecord):
     title = models.CharField(max_length=120)
     notes = models.CharField(max_length=500, blank=True)
     due_at = models.DateTimeField()
+    recipient_type = models.CharField(
+        max_length=10,
+        choices=RecipientType.choices,
+        default=RecipientType.SELF,
+    )
+    recipient_name = models.CharField(max_length=120, blank=True, default="")
+    recipient_email = models.EmailField(blank=True, default="")
+    recipient_phone = models.CharField(max_length=32, blank=True, default="")
     status = models.CharField(
         max_length=12,
         choices=Status.choices,

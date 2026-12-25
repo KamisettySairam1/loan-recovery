@@ -1,11 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
+import { RowActionMenu, type RowMenuAction } from "../components/ui/RowActionMenu";
 import { FormField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
-import {
-  LifecycleFilterControls,
-  LifecycleRowActions,
-} from "../components/ui/LifecycleControls";
+import { LifecycleFilterControls } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
@@ -202,25 +200,42 @@ export function GroupsPage() {
             emptyDescription={groupPage.emptyDescription}
             actions={{
               label: "Actions",
-              render: (group) => group.can_manage ? (
-                <div className="row-actions">
-                  <LifecycleRowActions
-                    record={group}
-                    disabled={updatingId !== null || deletingId !== null}
-                    onToggle={(patch) => void toggleLifecycle(group, patch)}
-                  />
-                  {group.is_latest_version &&
-                    (group.is_current || !group.is_active) && <button
-                    className="row-action-button delete"
-                    type="button"
-                    onClick={() => void removeGroup(group)}
-                    disabled={updatingId !== null || deletingId !== null}
-                    aria-label={`Remove group ${group.name}`}
-                  >
-                    {deletingId === group.id ? "Removing…" : "Remove"}
-                  </button>}
-                </div>
-              ) : null,
+              render: (group) => {
+                if (!group.can_manage) return null;
+                const isBusy = updatingId !== null || deletingId !== null;
+                const canToggle = group.is_latest_version && !(group.is_active && !group.is_current);
+                const canRemove = group.is_latest_version && (group.is_current || !group.is_active);
+                const menuItems: RowMenuAction[] = [];
+                if (canToggle) {
+                  menuItems.push({
+                    key: "toggle",
+                    label: group.is_active ? "Disable" : "Enable",
+                    icon: group.is_active ? "pause" : "play",
+                    tone: group.is_active ? "default" : "success",
+                    disabled: isBusy,
+                    onClick: () => void toggleLifecycle(group, { is_active: !group.is_active }),
+                  });
+                }
+                if (canRemove) {
+                  menuItems.push({
+                    key: "remove",
+                    label: deletingId === group.id ? "Removing…" : "Remove",
+                    icon: "trash",
+                    tone: "danger",
+                    dividerBefore: menuItems.length > 0,
+                    disabled: isBusy,
+                    onClick: () => void removeGroup(group),
+                  });
+                }
+                return (
+                  <div className="row-actions">
+                    <RowActionMenu
+                      items={menuItems}
+                      ariaLabel={`More actions for ${group.name}`}
+                    />
+                  </div>
+                );
+              },
             }}
           />
         )}

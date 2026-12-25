@@ -14,6 +14,8 @@ export type FinancialSummary = {
   monthly_take_home_income: string | null;
   estimated_monthly_surplus: string | null;
   income: string;
+  base_monthly_income?: string;
+  additional_income?: string;
   expenses: string;
   balance: string;
   assets: string;

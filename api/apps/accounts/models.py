@@ -3,6 +3,7 @@ import uuid
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 
 class UserSession(models.Model):
@@ -98,6 +99,9 @@ class User(AbstractUser):
         editable=False,
     )
     address_encrypted = models.TextField(blank=True, default="", editable=False)
+    city = models.CharField(max_length=100, blank=True, default="")
+    postal_code = models.CharField(max_length=20, blank=True, default="")
+    country = models.CharField(max_length=100, blank=True, default="")
     kyc_status = models.CharField(
         max_length=20,
         choices=KycStatus.choices,
@@ -125,6 +129,11 @@ class User(AbstractUser):
         verbose_name = "user"
         verbose_name_plural = "users"
         constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                condition=~Q(email=""),
+                name="accounts_unique_email_ci",
+            ),
             models.UniqueConstraint(
                 fields=["pan_fingerprint"],
                 condition=Q(pan_fingerprint__isnull=False),
@@ -162,3 +171,30 @@ class User(AbstractUser):
         if self.pk and not self.display_id:
             self.display_id = f"CU{self.pk:05d}"
             super().save(update_fields=["display_id"])
+
+
+class PasswordResetOTP(models.Model):
+    """Stores hashed, single-use, expiring email OTPs for forgot-password flows."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="password_reset_otps",
+    )
+    email = models.EmailField(max_length=254)
+    otp_hash = models.CharField(max_length=128)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "password_reset_otp"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["email", "is_used", "expires_at"],
+                name="pw_reset_otp_lookup_idx",
+            ),
+        ]

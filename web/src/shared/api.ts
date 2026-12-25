@@ -125,7 +125,19 @@ export async function apiRequest<Response>(
   }
 
   if (!response.ok) {
-    const { message, fieldErrors } = getErrorDetails(payload, response.status);
+    let { message, fieldErrors } = getErrorDetails(payload, response.status);
+    const isSessionEndedPayload =
+      typeof payload === "object" &&
+      payload !== null &&
+      (payload as { code?: string }).code === "session_ended";
+    if (message === "Authentication credentials were not provided.") {
+      message = "Your session has expired or was signed out from another device. Please sign in again.";
+    }
+    if (isSessionEndedPayload || (response.status === 403 && message.includes("signed out"))) {
+      window.dispatchEvent(
+        new CustomEvent("dhansetu:session-ended", { detail: { message } }),
+      );
+    }
     throw new ApiError(message, response.status, fieldErrors, payload);
   }
   if (payload === null) {

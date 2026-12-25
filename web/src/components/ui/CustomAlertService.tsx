@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-type AlertType = "success" | "error";
+type AlertType = "success" | "warning" | "error";
 type AlertItem = {
   id: number;
   message: string;
@@ -42,7 +42,7 @@ export function CustomAlertProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => {
         timers.current.delete(id);
         setAlerts((current) => current.filter((alert) => alert.id !== id));
-      }, type === "error" ? 7000 : 4500),
+      }, type === "error" ? 7000 : type === "warning" ? 5500 : 4500),
     );
   }, []);
 
@@ -65,7 +65,7 @@ export function CustomAlertProvider({ children }: { children: ReactNode }) {
             role={alert.type === "error" ? "alert" : "status"}
           >
             <span className="custom-alert-icon" aria-hidden="true">
-              {alert.type === "error" ? "!" : "✓"}
+              {alert.type === "error" ? "!" : alert.type === "warning" ? "⚠" : "✓"}
             </span>
             <p className="custom-alert-message">{alert.message}</p>
             <button

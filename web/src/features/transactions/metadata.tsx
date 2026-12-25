@@ -50,6 +50,28 @@ export const transactionCategoryOptions: SelectOption[] = [
   { value: "other", label: "Other" },
 ];
 
+export const transactionFrequencyOptions: SelectOption[] = [
+  { value: "one_time", label: "One-time" },
+  { value: "daily", label: "Daily" },
+  { value: "monthly", label: "Monthly" },
+  { value: "annually", label: "Annually" },
+];
+
+export const transactionChangeReasonSuggestions: SelectOption[] = [
+  { value: "Amount correction", label: "Amount correction" },
+  { value: "Wrong type or category selected", label: "Wrong type or category selected" },
+  { value: "Date or frequency update", label: "Date or frequency update" },
+  { value: "Description typo fix", label: "Description typo fix" },
+  { value: "Updated after bank statement check", label: "Updated after bank statement check" },
+];
+
+const frequencyLabels: Record<string, string> = {
+  one_time: "One-time",
+  daily: "Daily",
+  monthly: "Monthly",
+  annually: "Annually",
+};
+
 const approvalLabel: Record<string, string> = {
   not_required: "Self-recorded",
   pending_approval: "Pending approval",
@@ -82,6 +104,11 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
             Comment: “{transaction.decision_comment}”
           </span>
         )}
+        {transaction.change_reason && (
+          <span className="tx-counterparty-line">
+            Last edit reason: {transaction.change_reason}
+          </span>
+        )}
       </>
     ),
   },
@@ -90,6 +117,13 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
     label: "Type",
     tooltip: "Transactions are classified separately to keep financial totals accurate.",
     render: (transaction) => transactionKindOptions.find((option) => option.value === transaction.kind)?.label ?? transaction.kind,
+    priority: "secondary",
+  },
+  {
+    key: "frequency",
+    label: "Frequency",
+    tooltip: "One-time, daily, monthly, or annual schedule.",
+    render: (transaction) => frequencyLabels[transaction.frequency ?? "one_time"] ?? "One-time",
     priority: "secondary",
   },
   {
@@ -115,15 +149,25 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
   {
     key: "date",
     label: "Date",
-    render: (transaction) => transaction.transaction_date,
+    render: (transaction) => <span style={{ whiteSpace: "nowrap" }}>{transaction.transaction_date}</span>,
   },
   {
     key: "amount",
     label: "Amount",
     tooltip: "Amount and currency recorded for this transaction.",
-    render: (transaction) => (
-      <strong>{formatMoney(transaction.amount, transaction.currency)}</strong>
-    ),
+    render: (transaction) => {
+      const toneClass =
+        transaction.kind === "income" || transaction.kind === "savings" || transaction.kind === "repayment"
+          ? "amount-safe"
+          : transaction.kind === "expense" || transaction.kind === "borrowed"
+            ? "amount-danger"
+            : "";
+      return (
+        <strong className={toneClass}>
+          {formatMoney(transaction.amount, transaction.currency)}
+        </strong>
+      );
+    },
     align: "right",
   },
 ];

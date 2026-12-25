@@ -29,7 +29,11 @@ export type AuthenticatedUser = {
 
 export type SessionResponse =
   | AuthenticatedUser
-  | { authenticated: false };
+  | {
+      authenticated: false;
+      session_end_reason?: string;
+      session_end_message?: string;
+    };
 
 export type Credentials = {
   username: string;
@@ -83,6 +87,9 @@ export type UserProfile = {
   has_aadhaar_front?: boolean;
   aadhaar_masked?: string | null;
   address_preview?: string;
+  city?: string;
+  postal_code?: string;
+  country?: string;
   kyc_status?: string;
   digilocker_verified?: boolean;
   auth_provider?: string;
@@ -210,6 +217,49 @@ export function changePassword(
   return apiRequest<{ detail: string }>("/auth/password/", {
     method: "POST",
     body: passwords,
+    csrfToken,
+  });
+}
+
+export function requestPasswordResetOtp(
+  email: string,
+  csrfToken: string,
+): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/auth/password/forgot/", {
+    method: "POST",
+    body: { email },
+    csrfToken,
+  });
+}
+
+export function resetPasswordWithOtp(
+  payload: {
+    email: string;
+    otp: string;
+    new_password: string;
+    confirm_password: string;
+  },
+  csrfToken: string,
+): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/auth/password/reset/", {
+    method: "POST",
+    body: payload,
+    csrfToken,
+  });
+}
+
+export function changePasswordWithCredentials(
+  payload: {
+    identifier: string;
+    old_password: string;
+    new_password: string;
+    confirm_password: string;
+  },
+  csrfToken: string,
+): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/auth/password/change-with-credentials/", {
+    method: "POST",
+    body: payload,
     csrfToken,
   });
 }

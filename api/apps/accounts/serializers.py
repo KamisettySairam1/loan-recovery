@@ -17,6 +17,17 @@ class RegistrationSerializer(serializers.Serializer):
             raise serializers.ValidationError("This username is already in use.")
         return username
 
+    def validate_email(self, email):
+        normalized = (email or "").strip().lower()
+        if not normalized:
+            return normalized
+        user_model = get_user_model()
+        if user_model.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError(
+                "This email address is already registered. Please sign in or use a different email."
+            )
+        return normalized
+
     def validate_password(self, password):
         try:
             password_validation.validate_password(password)
@@ -68,6 +79,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             "aadhaar_masked",
             "address",
             "address_preview",
+            "city",
+            "postal_code",
+            "country",
             "kyc_status",
             "digilocker_verified",
             "auth_provider",
@@ -132,14 +146,15 @@ class ProfileSerializer(serializers.ModelSerializer):
         return username
 
     def validate_email(self, email):
-        if not email:
-            return email
+        normalized = (email or "").strip().lower()
+        if not normalized:
+            return normalized
         user_model = get_user_model()
-        if user_model.objects.filter(email__iexact=email).exclude(
+        if user_model.objects.filter(email__iexact=normalized).exclude(
             pk=self.instance.pk
         ).exists():
             raise serializers.ValidationError("This email address is already in use.")
-        return email
+        return normalized
 
     def validate_pan_number(self, pan_number):
         normalized_pan = pan_number.strip().upper()
@@ -218,3 +233,58 @@ class PasswordChangeSerializer(serializers.Serializer):
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
         return user
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, email):
+        return email.strip().lower()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(min_length=6, max_length=6, trim_whitespace=True)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_email(self, email):
+        return email.strip().lower()
+
+    def validate_otp(self, otp):
+        if not otp.isdigit() or len(otp) != 6:
+            raise serializers.ValidationError("Enter the 6-digit numeric verification code.")
+        return otp
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": ["New password and confirmation do not match."]}
+            )
+        try:
+            password_validation.validate_password(attrs["new_password"])
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"new_password": list(error.messages)}) from error
+        return attrs
+
+
+class CredentialPasswordChangeSerializer(serializers.Serializer):
+    identifier = serializers.CharField(max_length=254)
+    old_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": ["New password and confirmation do not match."]}
+            )
+        if attrs["old_password"] == attrs["new_password"]:
+            raise serializers.ValidationError(
+                {"new_password": ["New password must be different from your old password."]}
+            )
+        try:
+            password_validation.validate_password(attrs["new_password"])
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"new_password": list(error.messages)}) from error
+        return attrs

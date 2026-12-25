@@ -15,6 +15,8 @@ export type TransactionApprovalStatus =
   | "approved"
   | "rejected";
 
+export type RecordFrequency = "one_time" | "daily" | "monthly" | "annually";
+
 export type TransactionRecord = LifecycleRecord & {
   id: string;
   seq_id?: number;
@@ -24,6 +26,8 @@ export type TransactionRecord = LifecycleRecord & {
   currency: string;
   category: string;
   description: string;
+  frequency?: RecordFrequency;
+  change_reason?: string;
   transaction_date: string;
   owner_username?: string;
   owner_display_name?: string;
@@ -44,6 +48,8 @@ export type TransactionInput = {
   amount: string;
   category: string;
   description: string;
+  frequency?: RecordFrequency;
+  change_reason?: string;
   transaction_date: string;
   counterparty_username?: string;
   initiator_note?: string;

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
+import { ActionIconButton } from "../components/ui/ActionIcon";
 import { DataTable } from "../components/ui/DataTable";
-import { ComboField, FormField, SelectField } from "../components/ui/FormField";
+import { RowActionMenu, type RowMenuAction } from "../components/ui/RowActionMenu";
+import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
-import {
-  LifecycleFilterControls,
-  LifecycleRowActions,
-} from "../components/ui/LifecycleControls";
+import { LifecycleFilterControls } from "../components/ui/LifecycleControls";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
@@ -22,11 +21,18 @@ import {
 import { formatMoney } from "../shared/formatters";
 import {
   transactionCategoryOptions,
+  transactionChangeReasonSuggestions,
   transactionColumns,
+  transactionFrequencyOptions,
   transactionKindOptions,
   transactionPage,
 } from "../features/transactions/metadata";
-import type { TransactionInput, TransactionKind, TransactionRecord } from "../features/transactions/types";
+import type {
+  RecordFrequency,
+  TransactionInput,
+  TransactionKind,
+  TransactionRecord,
+} from "../features/transactions/types";
 import {
   filterLifecycleRecords,
   replaceVersion,
@@ -39,6 +45,8 @@ const initialForm: TransactionInput = {
   amount: "",
   category: "daily-spending",
   description: "",
+  frequency: "one_time",
+  change_reason: "",
   transaction_date: new Date().toISOString().slice(0, 10),
   counterparty_username: "",
   initiator_note: "",
@@ -148,6 +156,8 @@ export function TransactionsPage() {
       amount: transaction.amount,
       category: transaction.category,
       description: transaction.description,
+      frequency: transaction.frequency ?? "one_time",
+      change_reason: "",
       transaction_date: transaction.transaction_date,
     });
     setShowForm(true);
@@ -155,6 +165,23 @@ export function TransactionsPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editingTransaction) {
+      const unchanged =
+        form.kind === editingTransaction.kind &&
+        Number(form.amount) === Number(editingTransaction.amount) &&
+        form.category.trim() === editingTransaction.category.trim() &&
+        form.description.trim() === editingTransaction.description.trim() &&
+        (form.frequency ?? "one_time") === (editingTransaction.frequency ?? "one_time") &&
+        form.transaction_date === editingTransaction.transaction_date;
+      if (unchanged) {
+        showAlert("No changes to save. Update a field before saving.", "warning");
+        return;
+      }
+      if (!(form.change_reason ?? "").trim()) {
+        showAlert("Please add a reason explaining why you are editing this transaction.", "warning");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       const saved = editingTransaction
@@ -349,16 +376,13 @@ export function TransactionsPage() {
               onChange={(kind) => setForm((current) => ({ ...current, kind: kind as TransactionKind }))}
               required
             />
-            <FormField
+            <MoneyField
               id="transaction-amount"
               label={formMetadata.amountLabel}
               tooltip={formMetadata.amountHelp}
-              type="text"
-              inputMode="decimal"
-              pattern={formMetadata.amountPattern}
               placeholder={formMetadata.amountPlaceholder}
               value={form.amount}
-              onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
+              onValueChange={(amount) => setForm((current) => ({ ...current, amount }))}
               required
             />
             <ComboField
@@ -389,6 +413,39 @@ export function TransactionsPage() {
               onChange={(event) => setForm((current) => ({ ...current, transaction_date: event.target.value }))}
               required
             />
+            <SelectField
+              id="transaction-frequency"
+              label="Frequency"
+              tooltip="Specify whether this is one-time, daily, monthly, or annual."
+              options={transactionFrequencyOptions}
+              value={form.frequency ?? "one_time"}
+              onChange={(frequency) =>
+                setForm((current) => ({ ...current, frequency: frequency as RecordFrequency }))
+              }
+              required
+            />
+            {editingTransaction && (
+              <div style={{ gridColumn: "1 / -1" }}>
+                <ComboField
+                  id="transaction-change-reason"
+                  label="Reason for change (required)"
+                  tooltip="Saved in the audit trail so every edit has clear context."
+                  suggestions={transactionChangeReasonSuggestions}
+                  value={form.change_reason ?? ""}
+                  maxLength={240}
+                  placeholder="Pick a preset or enter why you are updating this transaction…"
+                  onChange={(change_reason) =>
+                    setForm((current) => ({ ...current, change_reason }))
+                  }
+                  required
+                />
+                {editingTransaction.approval_status === "approved" && (
+                  <p className="password-guidance" style={{ marginTop: 6 }}>
+                    This shared transaction was previously approved. Editing it will notify the other party and request re-confirmation.
+                  </p>
+                )}
+              </div>
+            )}
             {!editingTransaction && approvalsEnabled && (
               <>
                 <FormField
@@ -434,68 +491,79 @@ export function TransactionsPage() {
             emptyDescription={transactionPage.emptyDescription}
             actions={{
               label: transactionPage.actionsColumnLabel,
-              render: (transaction) => (
-                <div className="row-actions">
-                  {transaction.can_decide && (
-                    <>
-                      <button
-                        className="row-action-button"
-                        type="button"
-                        onClick={() => {
-                          setDecisionTarget({ tx: transaction, decision: "approved" });
-                          setDecisionComment("");
-                        }}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        className="row-action-button delete"
-                        type="button"
-                        onClick={() => {
-                          setDecisionTarget({ tx: transaction, decision: "rejected" });
-                          setDecisionComment("");
-                        }}
-                      >
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  {transaction.is_owner !== false && (
-                    <>
-                      <LifecycleRowActions
-                        record={transaction}
-                        disabled={updatingId !== null || deletingId !== null}
-                        onToggle={(patch) => void toggleLifecycle(transaction, patch)}
-                      />
-                      {transaction.is_active &&
-                        transaction.is_current &&
-                        transaction.approval_status !== "approved" && (
-                        <button
-                          className="row-action-button"
-                          type="button"
-                          aria-label={`${transactionPage.editActionLabel} ${transaction.description}`}
+              render: (transaction) => {
+                const isBusy = updatingId !== null || deletingId !== null;
+                const canToggle =
+                  transaction.is_latest_version &&
+                  !(transaction.is_active && !transaction.is_current);
+                const canDelete =
+                  transaction.is_latest_version &&
+                  (transaction.is_current || !transaction.is_active);
+                const menuItems: RowMenuAction[] = [];
+                if (transaction.is_owner !== false && canToggle) {
+                  menuItems.push({
+                    key: "toggle",
+                    label: transaction.is_active ? "Disable" : "Enable",
+                    icon: transaction.is_active ? "pause" : "play",
+                    tone: transaction.is_active ? "default" : "success",
+                    disabled: isBusy,
+                    onClick: () =>
+                      void toggleLifecycle(transaction, { is_active: !transaction.is_active }),
+                  });
+                }
+                if (transaction.is_owner !== false && canDelete) {
+                  menuItems.push({
+                    key: "delete",
+                    label: deletingId === transaction.id ? "Deleting…" : "Delete",
+                    icon: "trash",
+                    tone: "danger",
+                    dividerBefore: menuItems.length > 0,
+                    disabled: isBusy,
+                    onClick: () => void remove(transaction),
+                  });
+                }
+                return (
+                  <div className="row-actions">
+                    {transaction.can_decide && (
+                      <>
+                        <ActionIconButton
+                          icon="check"
+                          tooltip="Approve"
+                          tone="success"
+                          onClick={() => {
+                            setDecisionTarget({ tx: transaction, decision: "approved" });
+                            setDecisionComment("");
+                          }}
+                        />
+                        <ActionIconButton
+                          icon="x"
+                          tooltip="Reject"
+                          tone="danger"
+                          onClick={() => {
+                            setDecisionTarget({ tx: transaction, decision: "rejected" });
+                            setDecisionComment("");
+                          }}
+                        />
+                      </>
+                    )}
+                    {transaction.is_owner !== false &&
+                      transaction.is_active &&
+                      transaction.is_current && (
+                        <ActionIconButton
+                          icon="pencil"
+                          tooltip="Edit"
+                          ariaLabel={`${transactionPage.editActionLabel} ${transaction.description}`}
                           onClick={() => beginEdit(transaction)}
-                          disabled={deletingId !== null || updatingId !== null}
-                        >
-                          {transactionPage.editActionLabel}
-                        </button>
+                          disabled={isBusy}
+                        />
                       )}
-                      {transaction.is_latest_version &&
-                        (transaction.is_current || !transaction.is_active) && (
-                        <button
-                          className="row-action-button delete"
-                          type="button"
-                          aria-label={`${transactionPage.deleteActionLabel} ${transaction.description}`}
-                          onClick={() => void remove(transaction)}
-                          disabled={deletingId !== null || updatingId !== null}
-                        >
-                          {deletingId === transaction.id ? "Deleting…" : transactionPage.deleteActionLabel}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              ),
+                    <RowActionMenu
+                      items={menuItems}
+                      ariaLabel={`More actions for ${transaction.description}`}
+                    />
+                  </div>
+                );
+              },
             }}
           />
         )}

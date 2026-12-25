@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
-import { FormField } from "../components/ui/FormField";
+import { FormField, MoneyField } from "../components/ui/FormField";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { ActiveSessionsPanel } from "../features/authentication/ActiveSessionsPanel";
 import { KycVerificationPanel } from "../features/authentication/KycVerificationPanel";
@@ -40,6 +41,7 @@ export function SettingsPage() {
   const kycEnabled = isEnabled("kyc_verification");
   const sessionSecurityEnabled = isEnabled("session_security");
   const { csrfToken, logout, refresh } = useSession();
+  const { showAlert } = useCustomAlert();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -47,13 +49,11 @@ export function SettingsPage() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileFieldErrors, setProfileFieldErrors] = useState<Record<string, string>>({});
   const [panNumber, setPanNumber] = useState("");
-  const [profileSaved, setProfileSaved] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSaved, setPasswordSaved] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
 
   useEffect(() => {
@@ -81,17 +81,37 @@ export function SettingsPage() {
     try {
       await logout();
     } catch (requestError) {
-      setLogoutError(requestError instanceof Error ? requestError.message : "Could not sign out.");
+      const msg = requestError instanceof Error ? requestError.message : "Could not sign out.";
+      setLogoutError(msg);
+      showAlert(msg, "error");
     }
   }
+
+  const isProfileDirty = Boolean(
+    profile &&
+      savedProfile &&
+      (profile.username.trim() !== savedProfile.username.trim() ||
+        profile.email.trim() !== savedProfile.email.trim() ||
+        profile.first_name.trim() !== savedProfile.first_name.trim() ||
+        profile.last_name.trim() !== savedProfile.last_name.trim() ||
+        profile.mobile_number.trim() !== savedProfile.mobile_number.trim() ||
+        (profile.annual_gross_income ?? "") !== (savedProfile.annual_gross_income ?? "") ||
+        (profile.monthly_take_home_income ?? "") !== (savedProfile.monthly_take_home_income ?? "") ||
+        panNumber.trim() !== ""),
+  );
+
+  const isPasswordReady = Boolean(currentPassword && newPassword && confirmPassword);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!profile) return;
+    if (!isProfileDirty) {
+      showAlert("No changes to save. Update a field before saving.", "warning");
+      return;
+    }
     setProfileSaving(true);
     setProfileError(null);
     setProfileFieldErrors({});
-    setProfileSaved(false);
     try {
       const updatedProfile = await updateProfile(
         {
@@ -103,11 +123,13 @@ export function SettingsPage() {
       setProfile(updatedProfile);
       setSavedProfile(updatedProfile);
       setPanNumber("");
-      setProfileSaved(true);
+      showAlert("Your account details were saved.", "success");
       await refresh();
     } catch (requestError) {
       if (requestError instanceof ApiError) setProfileFieldErrors(requestError.fieldErrors);
-      setProfileError(requestError instanceof Error ? requestError.message : "Profile could not be saved.");
+      const msg = requestError instanceof Error ? requestError.message : "Profile could not be saved.";
+      setProfileError(msg);
+      showAlert(msg, "error");
     } finally {
       setProfileSaving(false);
     }
@@ -116,9 +138,10 @@ export function SettingsPage() {
   async function savePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordError(null);
-    setPasswordSaved(false);
     if (newPassword !== confirmPassword) {
-      setPasswordError("The new password and confirmation do not match.");
+      const msg = "The new password and confirmation do not match.";
+      setPasswordError(msg);
+      showAlert(msg, "warning");
       return;
     }
     setPasswordSaving(true);
@@ -130,9 +153,11 @@ export function SettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordSaved(true);
+      showAlert("Your password was updated.", "success");
     } catch (requestError) {
-      setPasswordError(requestError instanceof Error ? requestError.message : "Password could not be changed.");
+      const msg = requestError instanceof Error ? requestError.message : "Password could not be changed.";
+      setPasswordError(msg);
+      showAlert(msg, "error");
     } finally {
       setPasswordSaving(false);
     }
@@ -155,7 +180,6 @@ export function SettingsPage() {
         </div>
         {profileLoading && <MoneyLoader label={page.profileLoading} />}
         {profileError && <div className="inline-alert" role="alert">{profileError}</div>}
-        {profileSaved && <p className="success-message" role="status">Your account details were saved.</p>}
         {profile && (
           <form className="entity-form" onSubmit={(event) => void saveProfile(event)}>
             <FormField
@@ -201,34 +225,26 @@ export function SettingsPage() {
               onChange={(event) => setProfile({ ...profile, mobile_number: event.target.value })}
               error={profileFieldErrors.mobile_number}
             />
-            <FormField
+            <MoneyField
               id="profile-annual-gross-income"
               label="Annual gross income (INR)"
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
               value={profile.annual_gross_income ?? ""}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 setProfile({
                   ...profile,
-                  annual_gross_income: event.target.value || null,
+                  annual_gross_income: value || null,
                 })
               }
               error={profileFieldErrors.annual_gross_income}
             />
-            <FormField
+            <MoneyField
               id="profile-monthly-take-home-income"
               label="Monthly take-home pay (INR)"
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
               value={profile.monthly_take_home_income ?? ""}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 setProfile({
                   ...profile,
-                  monthly_take_home_income: event.target.value || null,
+                  monthly_take_home_income: value || null,
                 })
               }
               error={profileFieldErrors.monthly_take_home_income}
@@ -261,18 +277,22 @@ export function SettingsPage() {
               <button
                 className="secondary-button"
                 type="button"
-                disabled={!savedProfile || profileSaving}
+                disabled={!savedProfile || !isProfileDirty || profileSaving}
                 onClick={() => {
                   if (savedProfile) setProfile(savedProfile);
                   setPanNumber("");
                   setProfileFieldErrors({});
                   setProfileError(null);
-                  setProfileSaved(false);
                 }}
               >
                 Cancel
               </button>
-              <button className="primary-button" type="submit" disabled={profileSaving || profileLoading}>
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={!isProfileDirty || profileSaving || profileLoading}
+                title={!isProfileDirty ? "Make a change before saving" : undefined}
+              >
                 {profileSaving ? "Saving…" : page.saveProfile}
               </button>
             </div>
@@ -284,7 +304,6 @@ export function SettingsPage() {
           <div><h2>{page.password}</h2><p>{page.passwordDescription}</p></div>
         </div>
         {passwordError && <div className="inline-alert" role="alert">{passwordError}</div>}
-        {passwordSaved && <p className="success-message" role="status">Your password was updated.</p>}
         <form className="entity-form" onSubmit={(event) => void savePassword(event)}>
           <FormField
             id="current-password"
@@ -319,7 +338,7 @@ export function SettingsPage() {
             <button
               className="primary-button"
               type="submit"
-              disabled={passwordSaving}
+              disabled={!isPasswordReady || passwordSaving}
             >
               {passwordSaving ? "Updating…" : page.savePassword}
             </button>
