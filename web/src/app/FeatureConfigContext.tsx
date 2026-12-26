@@ -451,7 +451,16 @@ export function FeatureConfigProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController();
     void loadFeatures(controller.signal);
-    return () => controller.abort();
+    const onSync = () => {
+      if (document.visibilityState === "visible") {
+        void loadFeatures();
+      }
+    };
+    window.addEventListener("dhansetu:sync-tick", onSync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("dhansetu:sync-tick", onSync);
+    };
   }, [loadFeatures, user?.username]);
 
   const value = useMemo<FeatureConfigContextValue>(

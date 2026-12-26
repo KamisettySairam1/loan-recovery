@@ -1,4 +1,5 @@
-import type { FormEvent, ReactNode } from "react";
+import { useRef, type FormEvent, type ReactNode } from "react";
+import { useUnsavedChanges } from "../../app/UnsavedChangesContext";
 
 type FormPanelProps = {
   title: string;
@@ -19,6 +20,17 @@ export function FormPanel({
   onCancel,
   children,
 }: FormPanelProps) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const unsaved = useUnsavedChanges();
+
+  function handleCancelClick() {
+    if (unsaved) {
+      unsaved.requestLeave(onCancel, formRef.current);
+    } else {
+      onCancel();
+    }
+  }
+
   return (
     <section className="panel form-panel">
       <div className="panel-heading form-panel-heading">
@@ -26,17 +38,17 @@ export function FormPanel({
         <button
           className="icon-close-button"
           type="button"
-          onClick={onCancel}
+          onClick={handleCancelClick}
           aria-label="Close form"
           title="Close"
         >
           ×
         </button>
       </div>
-      <form className="entity-form" onSubmit={onSubmit}>
+      <form className="entity-form" ref={formRef} onSubmit={onSubmit}>
         {children}
         <div className="form-actions">
-          <button className="secondary-button" type="button" onClick={onCancel}>Cancel</button>
+          <button className="secondary-button" type="button" onClick={handleCancelClick}>Cancel</button>
           <button className="primary-button" type="submit" disabled={submitting}>
             {submitting ? "Saving…" : submitLabel}
           </button>

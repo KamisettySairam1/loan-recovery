@@ -1,5 +1,7 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { formatMoneyInput, sanitizeMoneyInput } from "../../shared/formatters";
+import { CalendarPickerField } from "./CalendarPickerField";
+import { SearchableSelect } from "./SearchableSelect";
 import { AppTooltip } from "./Tooltip";
 
 function EyeIcon({ visible }: { visible: boolean }) {
@@ -38,6 +40,8 @@ export function FormField({
   ...inputProps
 }: FormFieldProps) {
   const isPasswordField = inputProps.type === "password" && !children;
+  const isDateField =
+    !children && (inputProps.type === "date" || inputProps.type === "datetime-local");
   const [passwordVisible, setPasswordVisible] = useState(false);
 
   return (
@@ -69,6 +73,25 @@ export function FormField({
               <EyeIcon visible={passwordVisible} />
             </button>
           </div>
+        ) : isDateField ? (
+          <CalendarPickerField
+            id={id}
+            value={String(inputProps.value ?? "")}
+            includeTime={inputProps.type === "datetime-local"}
+            required={inputProps.required}
+            disabled={inputProps.disabled}
+            placeholder={inputProps.placeholder}
+            error={error}
+            onChangeValue={(nextValue) => {
+              if (inputProps.onChange) {
+                const synthetic = {
+                  target: { value: nextValue, id, name: inputProps.name ?? id },
+                  currentTarget: { value: nextValue, id, name: inputProps.name ?? id },
+                } as ChangeEvent<HTMLInputElement>;
+                inputProps.onChange(synthetic);
+              }
+            }}
+          />
         ) : (
           <input {...inputProps} id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} />
         )
@@ -90,9 +113,13 @@ type SelectFieldProps = {
   options: SelectOption[];
   onChange: (value: string) => void;
   tooltip?: string;
+  placeholder?: string;
   required?: boolean;
+  disabled?: boolean;
+  clearable?: boolean;
 };
 
+/** Searchable, clearable dropdown (ng-select-style UX built natively for React 19). */
 export function SelectField({
   id,
   label,
@@ -100,15 +127,23 @@ export function SelectField({
   options,
   onChange,
   tooltip,
+  placeholder,
   required,
+  disabled,
+  clearable = true,
 }: SelectFieldProps) {
   return (
     <FormField id={id} label={label} tooltip={tooltip} required={required}>
-      <select id={id} value={value} required={required} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => (
-          <option value={option.value} key={option.value}>{option.label}</option>
-        ))}
-      </select>
+      <SearchableSelect
+        id={id}
+        value={value}
+        options={options}
+        onChange={onChange}
+        placeholder={placeholder ?? "Select or search…"}
+        required={required}
+        disabled={disabled}
+        clearable={clearable && !required}
+      />
     </FormField>
   );
 }
@@ -123,9 +158,10 @@ type ComboFieldProps = {
   tooltip?: string;
   maxLength?: number;
   required?: boolean;
+  disabled?: boolean;
 };
 
-/** Generic text input backed by datalist suggestions so users are never restricted to presets. */
+/** Searchable free-text input with clear button & portal suggestions (never restricts custom values). */
 export function ComboField({
   id,
   label,
@@ -136,25 +172,22 @@ export function ComboField({
   tooltip,
   maxLength,
   required,
+  disabled,
 }: ComboFieldProps) {
-  const listId = `${id}-suggestions`;
   return (
     <FormField id={id} label={label} tooltip={tooltip} required={required}>
-      <input
+      <SearchableSelect
         id={id}
-        type="text"
-        list={listId}
         value={value}
-        placeholder={placeholder}
+        options={suggestions}
+        onChange={onChange}
+        placeholder={placeholder ?? "Type or pick…"}
+        freeSolo
         maxLength={maxLength}
         required={required}
-        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        clearable
       />
-      <datalist id={listId}>
-        {suggestions.map((option) => (
-          <option value={option.value} key={option.value}>{option.label}</option>
-        ))}
-      </datalist>
     </FormField>
   );
 }

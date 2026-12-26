@@ -13,13 +13,12 @@ import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { createTransaction, listTransactions } from "../features/transactions/api";
 import type { TransactionRecord } from "../features/transactions/types";
 import { getFinancialSummary } from "../features/reports/api";
-import type { FinancialSummary } from "../features/reports/types";
+import type { FinancialSummary, SummaryPeriod } from "../features/reports/types";
 import { transactionColumns } from "../features/transactions/metadata";
 import { reportPage } from "../features/reports/metadata";
 import { formatMoney } from "../shared/formatters";
 import {
   cashFlowHealth,
-  debtLoadHealth,
   netPositionHealth,
   savingsRateHealth,
   type HealthMeta,
@@ -37,12 +36,20 @@ const extraIncomeCategories = [
   { value: "other-income", label: "Other extra income" },
 ];
 
-function Metric({ label, value, note, tone = "", health }: {
+function KpiCard({
+  label,
+  value,
+  note,
+  tone = "",
+  health,
+  action,
+}: {
   label: string;
   value: string;
   note: string;
   tone?: "positive" | "negative" | "";
   health?: HealthMeta;
+  action?: { label: string; onClick?: () => void; to?: string };
 }) {
   const effectiveTone =
     tone ||
@@ -52,7 +59,7 @@ function Metric({ label, value, note, tone = "", health }: {
         ? "negative"
         : "");
   return (
-    <article className={`overview-metric${health ? ` health-card-${health.tone}` : ""}`}>
+    <article className={`ov-kpi-card${health ? ` health-card-${health.tone}` : ""}`}>
       <div className="metric-label-row">
         <span>{label}</span>
         {health && (
@@ -62,15 +69,27 @@ function Metric({ label, value, note, tone = "", health }: {
       <strong
         className={
           effectiveTone
-            ? `overview-metric-value ${effectiveTone}`
+            ? `ov-kpi-value ${effectiveTone}`
             : health?.tone === "warning"
-              ? "overview-metric-value warning"
-              : "overview-metric-value"
+              ? "ov-kpi-value warning"
+              : "ov-kpi-value"
         }
       >
         {value}
       </strong>
-      <p>{note}</p>
+      <div className="ov-kpi-foot">
+        <p>{note}</p>
+        {action &&
+          (action.to ? (
+            <Link className="ov-kpi-link" to={action.to}>
+              {action.label}
+            </Link>
+          ) : (
+            <button className="ov-kpi-link" type="button" onClick={action.onClick}>
+              {action.label}
+            </button>
+          ))}
+      </div>
     </article>
   );
 }
@@ -80,9 +99,12 @@ export function DashboardPage() {
   const { showAlert } = useCustomAlert();
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("overview");
+
+  const [period, setPeriod] = useState<SummaryPeriod>("month");
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extraIncomeOpen, setExtraIncomeOpen] = useState(false);
   const [extraAmount, setExtraAmount] = useState("");
@@ -100,30 +122,69 @@ export function DashboardPage() {
   }, []);
   useModalScrollLock(extraIncomeOpen, closeExtraIncome);
 
-  async function load(signal?: AbortSignal) {
-    setLoading(true);
-    setError(null);
-    try {
-      const [financialSummary, transactionRecords] = await Promise.all([
-        getFinancialSummary(signal),
-        listTransactions(signal),
-      ]);
-      setSummary(financialSummary);
-      setTransactions(transactionRecords.slice(0, 5));
-    } catch (requestError) {
-      if (!signal?.aborted) {
-        setError(requestError instanceof Error ? requestError.message : "Overview could not be loaded.");
+  const load = useCallback(
+    async (targetPeriod: SummaryPeriod, signal?: AbortSignal, silent = false) => {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }
+      setError(null);
+      try {
+        const [financialSummary, transactionRecords] = await Promise.all([
+          getFinancialSummary(signal, targetPeriod),
+          listTransactions(signal),
+        ]);
+        setSummary(financialSummary);
+        setTransactions(transactionRecords.slice(0, 5));
+      } catch (requestError) {
+        if (!signal?.aborted) {
+          setError(
+            requestError instanceof Error ? requestError.message : "Overview could not be loaded.",
+          );
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    void load(period, controller.signal, summary !== null);
     return () => controller.abort();
-  }, []);
+  }, [period, load]);
+
+  useEffect(() => {
+    const onSync = () => {
+      if (document.visibilityState !== "visible") return;
+      void Promise.all([getFinancialSummary(undefined, period), listTransactions()]).then(
+        ([financialSummary, transactionRecords]) => {
+          setSummary((curr) =>
+            curr && JSON.stringify(curr) === JSON.stringify(financialSummary)
+              ? curr
+              : financialSummary,
+          );
+          const topFive = transactionRecords.slice(0, 5);
+          setTransactions((curr) =>
+            JSON.stringify(curr) === JSON.stringify(topFive) ? curr : topFive,
+          );
+        },
+        () => {
+          // Ignore transient background sync hiccups
+        },
+      );
+    };
+
+    window.addEventListener("dhansetu:sync-tick", onSync);
+    return () => {
+      window.removeEventListener("dhansetu:sync-tick", onSync);
+    };
+  }, [period]);
 
   async function handleSaveExtraIncome(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,9 +209,9 @@ export function DashboardPage() {
         },
         csrfToken,
       );
-      showAlert("Extra income added to this month's total.", "success");
+      showAlert("Extra income added successfully.", "success");
       closeExtraIncome();
-      await load();
+      await load(period, undefined, true);
     } catch (requestError) {
       showAlert(
         requestError instanceof Error ? requestError.message : "Could not save extra income.",
@@ -161,139 +222,312 @@ export function DashboardPage() {
     }
   }
 
+  const today = new Date();
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const fallbackLabel =
+    period === "year"
+      ? `${today.getFullYear()} YTD (${today.getMonth() + 1} mo)`
+      : `${monthNames[today.getMonth()]} ${today.getFullYear()}`;
+  const isYear = period === "year";
+  const periodLabel = summary?.period_label || fallbackLabel;
+  const periodMonths = summary?.period_months ?? (isYear ? today.getMonth() + 1 : 1);
+
+  const baseMonthlyNum = Number(summary?.base_monthly_income ?? summary?.monthly_take_home_income ?? 0);
+  const basePeriodNum = Number(
+    summary?.base_period_income ?? (isYear ? baseMonthlyNum * periodMonths : baseMonthlyNum),
+  );
+  const additionalIncomeNum = Number(summary?.additional_income ?? 0);
+  const totalIncomeNum = Number(summary?.income ?? basePeriodNum + additionalIncomeNum);
+  const expensesNum = Number(summary?.expenses ?? 0);
+  const leftOverNum = Number(summary?.cash_flow ?? totalIncomeNum - expensesNum);
+  const savingsRateNum = Number(
+    summary?.savings_rate ?? (totalIncomeNum > 0 ? ((leftOverNum / totalIncomeNum) * 100).toFixed(1) : 0),
+  );
+
+  const balanceNum = Number(summary?.balance ?? 0);
+  const assetsNum = Number(summary?.assets ?? 0);
+  const lentNum = Number(summary?.lent ?? 0);
+  const borrowedNum = Number(summary?.borrowed ?? 0);
+  const liabilitiesNum = Number(summary?.liabilities ?? 0);
+  const totalOwnedNum = Number(summary?.total_owned ?? balanceNum + assetsNum + lentNum);
+  const totalOwedNum = Number(summary?.total_owed ?? borrowedNum + liabilitiesNum);
+  const netPositionNum = Number(summary?.net_position ?? totalOwnedNum - totalOwedNum);
+
+  const netHealth = netPositionHealth(netPositionNum);
+  const cashHealth = cashFlowHealth(leftOverNum, totalIncomeNum);
+  const rateHealth = savingsRateHealth(savingsRateNum, totalIncomeNum > 0);
+  const spendHealth: HealthMeta =
+    expensesNum === 0
+      ? { tone: "safe", label: "Low" }
+      : totalIncomeNum > 0 && expensesNum > totalIncomeNum
+        ? { tone: "danger", label: "Over" }
+        : totalIncomeNum > 0 && expensesNum >= totalIncomeNum * 0.8
+          ? { tone: "warning", label: "Near cap" }
+          : { tone: "neutral", label: "Tracked" };
+
   const chartPoints: ChartPoint[] = (summary?.monthly_cash_flow ?? []).map((month) => ({
     label: month.month,
     values: { income: Number(month.income), expenses: Number(month.expenses) },
   }));
-  const cashFlowNum = Number(summary?.cash_flow ?? 0);
-  const incomeNum = Number(summary?.income ?? 0);
-  const savingsRateNum = Number(summary?.savings_rate ?? 0);
-  const netPositionNum = Number(summary?.net_position ?? 0);
-  const borrowedNum = Number(summary?.borrowed ?? 0);
-  const baseMonthlyNum = Number(summary?.base_monthly_income ?? summary?.monthly_take_home_income ?? 0);
-  const additionalIncomeNum = Number(summary?.additional_income ?? 0);
-  const netHealth = netPositionHealth(netPositionNum);
-  const cashHealth = cashFlowHealth(cashFlowNum, incomeNum);
-  const rateHealth = savingsRateHealth(savingsRateNum, incomeNum > 0);
-  const debtHealth = debtLoadHealth(borrowedNum, incomeNum);
-  const surplusNum = summary?.estimated_monthly_surplus !== null && summary?.estimated_monthly_surplus !== undefined
-    ? Number(summary.estimated_monthly_surplus)
-    : null;
-  const surplusHealth = surplusNum !== null ? cashFlowHealth(surplusNum, incomeNum) : undefined;
-  const monthlyIncomeNote =
-    baseMonthlyNum > 0 && additionalIncomeNum > 0
-      ? `${formatMoney(String(baseMonthlyNum))} profile pay + ${formatMoney(String(additionalIncomeNum))} extra`
-      : baseMonthlyNum > 0
-        ? "Recurring from your profile monthly pay"
-        : additionalIncomeNum > 0
-          ? "Extra income recorded this month"
-          : "Set monthly pay in Profile or add extra income";
+
+  const ownedBarPct =
+    totalOwnedNum + totalOwedNum > 0 ? (totalOwnedNum / (totalOwnedNum + totalOwedNum)) * 100 : 50;
 
   return (
     <>
-      <section className="overview-header">
-        <div>
-          <p className="eyebrow">{String(meta.eyebrow || "YOUR FINANCIAL PICTURE")}</p>
-          <h1>{String(meta.title || "Your money, at a glance")}</h1>
-          <p className="welcome-copy">{String(meta.description || "A clear view of your monthly activity, what you own, and what you owe.")}</p>
+      {/* 1. Compact Header Row + Period Switcher (minimal text, max room for numbers) */}
+      <section className="overview-header ov-top-bar">
+        <div className="ov-title-row">
+          <h1>{String(meta.display_name || "Overview")}</h1>
+          <span className="ov-period-pill">{periodLabel}</span>
         </div>
-        <div className="overview-actions">
-          <Link className="secondary-button" to="/reports">View reports</Link>
-          <Link className="primary-button" to="/transactions"><span aria-hidden="true">+</span> Add transaction</Link>
+
+        <div className="ov-top-controls">
+          <div className="ov-period-switch" role="group" aria-label="Overview period">
+            <button
+              type="button"
+              className={`ov-period-btn${period === "month" ? " active" : ""}`}
+              aria-pressed={period === "month"}
+              onClick={() => setPeriod("month")}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              className={`ov-period-btn${period === "year" ? " active" : ""}`}
+              aria-pressed={period === "year"}
+              onClick={() => setPeriod("year")}
+            >
+              Yearly
+            </button>
+          </div>
+          <div className="overview-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setExtraIncomeOpen(true)}
+            >
+              <span aria-hidden="true">+</span> Extra income
+            </button>
+            <Link className="secondary-button" to="/reports">Reports</Link>
+            <Link className="primary-button" to="/transactions">
+              <span aria-hidden="true">+</span> Add transaction
+            </Link>
+          </div>
         </div>
       </section>
 
-      <PageStatus loading={loading} error={error} onRetry={() => void load()} />
+      <PageStatus loading={loading} error={error} onRetry={() => void load(period)} />
+
       {summary && !error && (
-        <>
-          <section className={`overview-net-position reportable-card net-health-${netHealth.tone}`} aria-label="Tracked net position">
+        <div className={`ov-flow${refreshing ? " is-refreshing" : ""}`}>
+          {/* 2. PRIORITY #1 — Cash Flow KPIs strictly for the selected period */}
+          <section className="overview-section ov-kpi-section" aria-label={isYear ? "Yearly cash flow" : "Monthly cash flow"}>
+            <div className="ov-kpi-grid">
+              <KpiCard
+                label={isYear ? "Regular income (YTD)" : "Monthly regular pay"}
+                value={formatMoney(String(basePeriodNum))}
+                note={
+                  baseMonthlyNum > 0
+                    ? isYear
+                      ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
+                      : "Recurring from your profile pay"
+                    : "Not set yet in Profile"
+                }
+                tone={baseMonthlyNum > 0 ? "positive" : ""}
+                health={baseMonthlyNum > 0 ? { tone: "safe", label: "Active" } : { tone: "warning", label: "Set pay" }}
+                action={{ label: "Update pay →", to: "/settings" }}
+              />
+              <KpiCard
+                label={isYear ? "Extra sources (YTD)" : "Extra income sources"}
+                value={formatMoney(String(additionalIncomeNum))}
+                note={
+                  additionalIncomeNum > 0
+                    ? isYear
+                      ? "Bonuses, freelance & one-time inflows this year"
+                      : "Bonuses, freelance & side income this month"
+                    : isYear
+                      ? "No extra income recorded this year"
+                      : "No extra income recorded this month"
+                }
+                tone={additionalIncomeNum > 0 ? "positive" : ""}
+                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: "Optional" }}
+                action={{ label: "+ Add extra", onClick: () => setExtraIncomeOpen(true) }}
+              />
+              <KpiCard
+                label={isYear ? "Total spent (YTD)" : "Expenses recorded"}
+                value={formatMoney(String(expensesNum))}
+                note={
+                  totalIncomeNum > 0
+                    ? `${Math.round((expensesNum / totalIncomeNum) * 100)}% of total ${isYear ? "yearly" : "monthly"} income`
+                    : `Recorded expenses this ${isYear ? "year" : "month"}`
+                }
+                tone="negative"
+                health={spendHealth}
+                action={{ label: "View spend →", to: "/transactions" }}
+              />
+              <KpiCard
+                label={isYear ? "Left over (YTD)" : "Left over this month"}
+                value={formatMoney(String(leftOverNum))}
+                note={`Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`}
+                health={totalIncomeNum > 0 ? cashHealth : rateHealth}
+              />
+            </div>
+
+            {/* Crisp 1-line equation strip so anyone understands the exact calculation immediately */}
+            <div className="ov-equation-bar" aria-label="Cash flow calculation breakdown">
+              <span className="ov-eq-chip">
+                <small>Regular</small>
+                <strong>{formatMoney(String(basePeriodNum))}</strong>
+              </span>
+              <span className="ov-eq-op" aria-hidden="true">+</span>
+              <span className="ov-eq-chip">
+                <small>Extra</small>
+                <strong>{formatMoney(String(additionalIncomeNum))}</strong>
+              </span>
+              <span className="ov-eq-op" aria-hidden="true">−</span>
+              <span className="ov-eq-chip is-spend">
+                <small>Spent</small>
+                <strong>{formatMoney(String(expensesNum))}</strong>
+              </span>
+              <span className="ov-eq-op" aria-hidden="true">=</span>
+              <span className={`ov-eq-chip is-result tone-${cashHealth.tone}`}>
+                <small>{leftOverNum >= 0 ? "Remaining" : "Shortfall"}</small>
+                <strong>{formatMoney(String(leftOverNum))}</strong>
+              </span>
+            </div>
+          </section>
+
+          {/* 3. Charts strictly matching selected period */}
+          <div className="overview-chart-grid overview-primary-charts">
+            <LineChart
+              title={isYear ? "Cash flow trend (this year)" : reportPage.chartTitle}
+              description={
+                isYear
+                  ? `Monthly income and expenses from Jan through ${monthNames[today.getMonth()]} ${today.getFullYear()}.`
+                  : reportPage.chartDescription
+              }
+              points={chartPoints}
+              series={chartSeries}
+              emptyDescription={reportPage.emptyChartDescription}
+            />
+            <BarChart
+              title="Where spending went"
+              description={
+                isYear
+                  ? `Recorded expenses by category for ${periodLabel}.`
+                  : "Recorded expenses by category this month."
+              }
+              items={summary.category_breakdown.map((item) => ({
+                label: item.category,
+                value: item.amount,
+              }))}
+              emptyDescription="Expense categories will appear here as you record spending."
+            />
+          </div>
+
+          {/* 4. Clearly separated All-Time Net Worth Balance Sheet */}
+          <section className="ov-networth-panel reportable-card" aria-labelledby="networth-heading">
             <ReportHoverButton
               targetType="calculation"
               targetDisplayId="NET_POSITION"
               defaultCategory="calculation_error"
-              defaultSubject="Question about Tracked Net Position calculation"
+              defaultSubject="Question about Net Worth calculation"
               label="Report calculation discrepancy"
             />
-            <div className="overview-net-copy">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <p className="overview-kicker" style={{ margin: 0 }}>YOUR TRACKED NET POSITION</p>
-                <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
+            <div className="ov-nw-header">
+              <div className="ov-nw-title-row">
+                <h2 id="networth-heading">Net Worth</h2>
+                <span className="ov-period-pill">All-time</span>
               </div>
-              <h2>{formatMoney(summary.net_position)}</h2>
-              <p>Accounts and recorded assets, plus money lent, minus liabilities and money borrowed.</p>
-            </div>
-            <div className="overview-net-breakdown">
-              <span>Accounts <strong>{formatMoney(summary.balance)}</strong></span>
-              <span>Assets <strong>{formatMoney(summary.assets)}</strong></span>
-              <span>Money owed to you <strong>{formatMoney(summary.lent)}</strong></span>
-              <span>Liabilities <strong>{formatMoney(summary.liabilities)}</strong></span>
-              <span>Money you owe <strong>{formatMoney(summary.borrowed)}</strong></span>
-            </div>
-          </section>
-
-          <section className="overview-section" aria-labelledby="monthly-heading">
-            <div className="overview-section-heading">
-              <div><p className="overview-kicker">MONTHLY PULSE</p><h2 id="monthly-heading">This month so far</h2></div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => setExtraIncomeOpen(true)}
-                >
-                  <span aria-hidden="true">+</span> Add extra income
-                </button>
-                <Link className="text-link" to="/transactions">Review transactions <span aria-hidden="true">→</span></Link>
+              <div className={`ov-nw-total tone-${netHealth.tone}`}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                  <span>Net Worth</span>
+                  <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
+                </div>
+                <strong>{formatMoney(String(netPositionNum))}</strong>
               </div>
             </div>
-            <div className="overview-metrics-grid monthly-metrics">
-              <Metric label="Monthly income" value={formatMoney(summary.income)} note={monthlyIncomeNote} tone="positive" health={incomeNum > 0 ? { tone: "safe", label: "Active" } : { tone: "warning", label: "Set pay" }} />
-              <Metric label="Expenses recorded" value={formatMoney(summary.expenses)} note="Expense transactions this month" tone="negative" health={Number(summary.expenses) === 0 ? { tone: "safe", label: "Low" } : incomeNum > 0 && Number(summary.expenses) > incomeNum ? { tone: "danger", label: "Over" } : incomeNum > 0 && Number(summary.expenses) >= incomeNum * 0.8 ? { tone: "warning", label: "Near cap" } : { tone: "neutral", label: "Tracked" }} />
-              <Metric label="Net cash flow" value={formatMoney(summary.cash_flow)} note="Monthly income minus expenses" health={cashHealth} />
-              <Metric label="Savings rate" value={`${summary.savings_rate}%`} note="Target 20%+ for a comfortable buffer" health={rateHealth} />
+
+            <div className="ov-nw-ratio-bar" aria-hidden="true">
+              <span className="ov-nw-ratio-own" style={{ width: `${Math.max(4, Math.min(96, ownedBarPct))}%` }} />
+            </div>
+
+            <div className="ov-nw-columns">
+              <div className="ov-nw-col is-owned">
+                <div className="ov-nw-col-head">
+                  <strong>What you own</strong>
+                  <span className="amount-safe">{formatMoney(String(totalOwnedNum))}</span>
+                </div>
+                <div className="ov-nw-row">
+                  <span>Bank &amp; cash accounts</span>
+                  <strong>{formatMoney(summary.balance)}</strong>
+                </div>
+                <div className="ov-nw-row">
+                  <span>Assets &amp; investments</span>
+                  <strong>{formatMoney(summary.assets)}</strong>
+                </div>
+                <div className="ov-nw-row">
+                  <span>Loans owed to you (Lent)</span>
+                  <strong>{formatMoney(summary.lent)}</strong>
+                </div>
+                <Link className="text-link ov-nw-link" to="/finance">
+                  Manage accounts &amp; assets →
+                </Link>
+              </div>
+
+              <div className="ov-nw-col is-owed">
+                <div className="ov-nw-col-head">
+                  <strong>What you owe</strong>
+                  <span className="amount-danger">{formatMoney(String(totalOwedNum))}</span>
+                </div>
+                <div className="ov-nw-row">
+                  <span>Loans you owe (Borrowed)</span>
+                  <strong>{formatMoney(summary.borrowed)}</strong>
+                </div>
+                <div className="ov-nw-row">
+                  <span>Other liabilities</span>
+                  <strong>{formatMoney(summary.liabilities)}</strong>
+                </div>
+                <div className="ov-nw-row ov-nw-note-row">
+                  <span>Formula: Owned − Owed = Net Worth</span>
+                </div>
+                <Link className="text-link ov-nw-link" to="/loans">
+                  Manage loans &amp; EMIs →
+                </Link>
+              </div>
+            </div>
+
+            <div className="ov-profile-strip">
+              <span>
+                <strong>Profile salary baseline:</strong>{" "}
+                Annual gross {summary.annual_gross_income === null ? "not set" : formatMoney(summary.annual_gross_income)} · Monthly take-home{" "}
+                {summary.monthly_take_home_income === null ? "not set" : formatMoney(summary.monthly_take_home_income)}
+              </span>
+              <Link className="text-link" to="/settings">Update monthly pay →</Link>
             </div>
           </section>
-
-          <div className="overview-chart-grid overview-primary-charts">
-            <LineChart title={reportPage.chartTitle} description={reportPage.chartDescription} points={chartPoints} series={chartSeries} emptyDescription={reportPage.emptyChartDescription} />
-            <BarChart title="Where spending went" description="Recorded expenses by category this month." items={summary.category_breakdown.map((item) => ({ label: item.category, value: item.amount }))} emptyDescription="Expense categories will appear here as you record spending." />
-          </div>
-
-          <section className="overview-section" aria-labelledby="position-heading">
-            <div className="overview-section-heading">
-              <div><p className="overview-kicker">ACCOUNTS & OBLIGATIONS</p><h2 id="position-heading">What you have and what you owe</h2></div>
-              <Link className="text-link" to="/finance">Manage your finance <span aria-hidden="true">→</span></Link>
-            </div>
-            <div className="overview-metrics-grid position-metrics">
-              <Metric label="Account balances" value={formatMoney(summary.balance)} note="Cash, bank, and savings accounts" />
-              <Metric label="Recorded assets" value={formatMoney(summary.assets)} note="Assets tracked outside accounts" />
-              <Metric label="Recorded liabilities" value={formatMoney(summary.liabilities)} note="Obligations tracked outside loans" />
-              <Metric label="Money owed to you" value={formatMoney(summary.lent)} note="Outstanding loans you have lent" health={Number(summary.lent) > 0 ? { tone: "safe", label: "Receivable" } : undefined} />
-              <Metric label="Money you owe" value={formatMoney(summary.borrowed)} note="Outstanding loans you have borrowed" health={debtHealth} />
-            </div>
-          </section>
-
-          <section className="overview-section income-context" aria-labelledby="income-heading">
-            <div className="overview-section-heading">
-              <div><p className="overview-kicker">YOUR INCOME CONTEXT</p><h2 id="income-heading">Profile income and monthly additions</h2></div>
-              <Link className="text-link" to="/settings">Update monthly pay <span aria-hidden="true">→</span></Link>
-            </div>
-            <div className="overview-metrics-grid income-metrics">
-              <Metric label="Annual gross income" value={summary.annual_gross_income === null ? "Not set" : formatMoney(summary.annual_gross_income)} note="Profile-reported amount before deductions" />
-              <Metric label="Base monthly take-home" value={summary.monthly_take_home_income === null ? "Not set" : formatMoney(summary.monthly_take_home_income)} note="Applies every month until you update for a hike" />
-              <Metric label="Additional income (this month)" value={formatMoney(String(additionalIncomeNum))} note="Bonuses, freelance, or one-time income added" tone="positive" />
-              <Metric label="Estimated remaining" value={summary.estimated_monthly_surplus === null ? "Add take-home pay" : formatMoney(summary.estimated_monthly_surplus)} note="Base pay + extra income minus expenses" health={surplusHealth} />
-            </div>
-            <p className="overview-footnote">Your base monthly take-home applies automatically every month until you update it in Profile (e.g. after a hike or promotion). Use “+ Add extra income” for one-time bonuses or side income.</p>
-          </section>
-        </>
+        </div>
       )}
 
+      {/* 5. Recent Transactions */}
       <section className="panel transactions-panel overview-transactions">
         <div className="panel-heading data-panel-heading">
-          <div><h2>Recent transactions</h2><p>Your latest recorded financial activity.</p></div>
+          <div>
+            <h2>Recent transactions</h2>
+            <p>Your latest recorded financial activity.</p>
+          </div>
           <Link className="text-link" to="/transactions">View all <span aria-hidden="true">→</span></Link>
         </div>
-        {loading || error ? null : <DataTable columns={transactionColumns} rows={transactions} getRowKey={(transaction) => transaction.id} emptyTitle="No activity yet" emptyDescription="Your transactions will appear here as you record them." />}
+        {loading || error ? null : (
+          <DataTable
+            columns={transactionColumns}
+            rows={transactions}
+            getRowKey={(transaction) => transaction.id}
+            emptyTitle="No activity yet"
+            emptyDescription="Your transactions will appear here as you record them."
+          />
+        )}
       </section>
 
       {extraIncomeOpen && (
@@ -301,7 +535,7 @@ export function DashboardPage() {
           className="ds-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Add extra income for this month"
+          aria-label="Add extra income"
           onClick={(event) => {
             if (event.target === event.currentTarget) closeExtraIncome();
           }}

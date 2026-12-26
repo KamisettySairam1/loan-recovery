@@ -5,6 +5,7 @@ import { useSession } from "../../../app/SessionContext";
 import { useCustomAlert } from "../../../components/ui/CustomAlertService";
 import { FormField } from "../../../components/ui/FormField";
 import { ApiError } from "../../../shared/api";
+import authBackdrop from "../../../assets/auth-backdrop.webp";
 import {
   changePasswordWithCredentials,
   fetchCsrfToken,
@@ -170,15 +171,25 @@ export function AccessPage({ mode }: AccessPageProps) {
   }, []);
 
   useEffect(() => {
-    if (!googleConfig?.enabled || !googleConfig.client_id || !googleButtonRef.current) {
+    if (
+      authView !== "default" ||
+      !googleConfig?.enabled ||
+      !googleConfig.client_id ||
+      !googleButtonRef.current
+    ) {
       return;
     }
 
     const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
     let active = true;
+    let lastWidth = 0;
 
     const renderGoogleButton = () => {
       if (!active || !googleButtonRef.current || !window.google?.accounts?.id) return;
+      const rectWidth = googleButtonRef.current.getBoundingClientRect().width;
+      const targetWidth = Math.min(340, Math.max(200, Math.floor(rectWidth || 280)));
+      if (lastWidth === targetWidth && googleButtonRef.current.childElementCount > 0) return;
+      lastWidth = targetWidth;
       googleButtonRef.current.innerHTML = "";
       window.google.accounts.id.initialize({
         client_id: googleConfig.client_id,
@@ -218,18 +229,30 @@ export function AccessPage({ mode }: AccessPageProps) {
         },
       });
       window.google.accounts.id.renderButton(googleButtonRef.current, {
-        theme: "outline",
+        theme: "filled_black",
         size: "large",
         shape: "rectangular",
+        logo_alignment: "left",
         text: "continue_with",
-        width: 340,
+        width: targetWidth,
       });
     };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && googleButtonRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        if (window.google?.accounts?.id) {
+          renderGoogleButton();
+        }
+      });
+      resizeObserver.observe(googleButtonRef.current);
+    }
 
     if (window.google?.accounts?.id) {
       renderGoogleButton();
       return () => {
         active = false;
+        resizeObserver?.disconnect();
       };
     }
 
@@ -238,6 +261,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       existingScript.addEventListener("load", renderGoogleButton);
       return () => {
         active = false;
+        resizeObserver?.disconnect();
         existingScript.removeEventListener("load", renderGoogleButton);
       };
     }
@@ -252,9 +276,10 @@ export function AccessPage({ mode }: AccessPageProps) {
 
     return () => {
       active = false;
+      resizeObserver?.disconnect();
       script.onload = null;
     };
-  }, [googleConfig, location.state, loginWithGoogle, navigate]);
+  }, [authView, brandName, googleConfig, location.state, loginWithGoogle, navigate, showAlert]);
 
   if (!loading && user) return <Navigate to="/overview" replace />;
 
@@ -542,8 +567,15 @@ export function AccessPage({ mode }: AccessPageProps) {
         : page.description;
 
   return (
-    <main className="access-page ds-auth-ambient">
-      <section className="access-card ds-fade-up ds-auth-card">
+    <main className="access-page ds-auth-twilight">
+      <div className="ds-auth-bg-stage" aria-hidden="true">
+        <img className="ds-auth-bg-img" src={authBackdrop} alt="" />
+        <div className="ds-auth-bg-scrim" />
+        <div className="ds-auth-bg-orb ds-auth-bg-orb-a" />
+        <div className="ds-auth-bg-orb ds-auth-bg-orb-b" />
+      </div>
+      <div className="ds-auth-shell">
+        <section className="access-card ds-fade-up ds-auth-card ds-auth-twilight-card">
         <Link className="brand access-brand" to="/overview">
           <span className="brand-mark ds-brand-glow">{brandMark}</span>
           <span>{brandName}</span>
@@ -896,6 +928,10 @@ export function AccessPage({ mode }: AccessPageProps) {
         </p>
         </div>
       </section>
+      <p className="ds-auth-footnote">
+        {brandName} · Your money. Your trust. Your control.
+      </p>
+      </div>
     </main>
   );
 }

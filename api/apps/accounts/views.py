@@ -11,7 +11,9 @@ from rest_framework.views import APIView
 
 from .google_auth import (
     compute_profile_completion,
+    fetch_google_avatar_data_url,
     generate_unique_username,
+    sync_google_avatar_to_profile_photo,
     verify_google_id_token,
 )
 from .models import PasswordResetOTP, UserSession
@@ -97,6 +99,10 @@ class SessionView(APIView):
                 payload["session_end_reason"] = end_reason
                 payload["session_end_message"] = end_message
             return Response(payload)
+        if not getattr(request.user, "profile_photo_encrypted", "") and (
+            getattr(request.user, "avatar_url", "") or ""
+        ).strip():
+            sync_google_avatar_to_profile_photo(request.user)
         return Response(_session_payload(request.user, request))
 
 
@@ -110,6 +116,10 @@ class RegisterView(APIView):
         user = serializer.save()
         login(request, user)
         register_tracked_session(request, user)
+        if not getattr(user, "profile_photo_encrypted", "") and (
+            getattr(user, "avatar_url", "") or ""
+        ).strip():
+            sync_google_avatar_to_profile_photo(user)
         return Response(_session_payload(user, request), status=status.HTTP_201_CREATED)
 
 
@@ -138,6 +148,10 @@ class LoginView(APIView):
             return _device_limit_response(active_sessions)
         login(request, user)
         register_tracked_session(request, user)
+        if not getattr(user, "profile_photo_encrypted", "") and (
+            getattr(user, "avatar_url", "") or ""
+        ).strip():
+            sync_google_avatar_to_profile_photo(user)
         return Response(_session_payload(user, request))
 
 
@@ -213,6 +227,10 @@ class GoogleLoginView(APIView):
 
         login(request, user)
         register_tracked_session(request, user)
+        if not getattr(user, "profile_photo_encrypted", "") and (
+            getattr(user, "avatar_url", "") or ""
+        ).strip():
+            sync_google_avatar_to_profile_photo(user)
         return Response(_session_payload(user, request))
 
 
@@ -480,6 +498,27 @@ class KycPhotoView(APIView):
         if not raw.startswith("data:"):
             raw = f"data:{user.profile_photo_mime or 'image/jpeg'};base64,{raw}"
         return Response({"has_photo": True, "data_url": raw})
+
+
+class GoogleAvatarImportView(APIView):
+    """Safely fetches the authenticated user's own Google profile picture at higher
+    resolution so the client can run human-face validation before encrypting it for KYC.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        avatar_url = (getattr(request.user, "avatar_url", "") or "").strip()
+        if not avatar_url:
+            return Response(
+                {"detail": "No Google profile photo is linked to this account."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            data_url, mime = fetch_google_avatar_data_url(avatar_url)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"data_url": data_url, "mime": mime})
 
 
 class DigiLockerStatusView(APIView):
