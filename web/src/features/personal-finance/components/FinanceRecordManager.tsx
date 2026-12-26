@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { useSession } from "../../../app/SessionContext";
 import { DataTable, type DataColumn } from "../../../components/ui/DataTable";
+import { ExportButtons } from "../../../components/ui/ExportButtons";
 import { FormPanel } from "../../../components/ui/FormPanel";
 import { PageStatus } from "../../../components/ui/PageStatus";
 import { useCustomAlert } from "../../../components/ui/CustomAlertService";
@@ -208,16 +209,32 @@ export function FinanceRecordManager<
           <h2>{title}</h2>
           <p className="welcome-copy">{description}</p>
         </div>
-        {!showForm && (
-          <button
-            className="primary-button page-action"
-            type="button"
-            onClick={openCreateForm}
-          >
-            <span aria-hidden="true">+</span>
-            {personalFinancePage.createLabel}
-          </button>
-        )}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <ExportButtons<RecordType>
+            filename={`dhansetu-${recordLabel.toLowerCase().replace(/\s+/g, "-")}`}
+            title={title}
+            subtitle={description}
+            columns={columns.map((col) => ({
+              header: col.label,
+              value: (row) => {
+                const raw = (row as Record<string, unknown>)[col.key];
+                if (raw === null || raw === undefined) return "";
+                return typeof raw === "string" || typeof raw === "number" ? raw : String(raw);
+              },
+            }))}
+            rows={visibleRecords}
+          />
+          {!showForm && (
+            <button
+              className="primary-button page-action"
+              type="button"
+              onClick={openCreateForm}
+            >
+              <span aria-hidden="true">+</span>
+              {personalFinancePage.createLabel}
+            </button>
+          )}
+        </div>
       </section>
 
       {loadError && !loading && (

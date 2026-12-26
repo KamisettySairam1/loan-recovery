@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { DataTable } from "../components/ui/DataTable";
+import { ExportButtons } from "../components/ui/ExportButtons";
 import { BarChart } from "../components/ui/BarChart";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { ComboField, FormField, MoneyField } from "../components/ui/FormField";
@@ -112,6 +113,7 @@ export function DashboardPage() {
   const [extraDescription, setExtraDescription] = useState("");
   const [extraDate, setExtraDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [savingExtra, setSavingExtra] = useState(false);
+  const [guideDismissed, setGuideDismissed] = useState(false);
 
   const closeExtraIncome = useCallback(() => {
     setExtraIncomeOpen(false);
@@ -321,6 +323,54 @@ export function DashboardPage() {
 
       {summary && !error && (
         <div className={`ov-flow${refreshing ? " is-refreshing" : ""}`}>
+          {/* First-time user quick-start checklist (shown only when account is mostly empty) */}
+          {!guideDismissed &&
+            (baseMonthlyNum === 0 ||
+              (balanceNum === 0 &&
+                assetsNum === 0 &&
+                borrowedNum === 0 &&
+                lentNum === 0 &&
+                transactions.length === 0)) && (
+              <section className="panel ov-onboarding-card" aria-label="Getting started">
+                <div className="ov-onboarding-head">
+                  <div>
+                    <strong>Quick start — set up your workspace in 60 seconds</strong>
+                    <p>Complete these 3 steps so your charts, cash flow &amp; AI insights come alive.</p>
+                  </div>
+                  <button
+                    className="icon-close-button"
+                    type="button"
+                    aria-label="Dismiss quick start"
+                    onClick={() => setGuideDismissed(true)}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="ov-onboarding-steps">
+                  <Link className={`ov-onboarding-step${baseMonthlyNum > 0 ? " is-done" : ""}`} to="/settings">
+                    <span aria-hidden="true">{baseMonthlyNum > 0 ? "✓" : "1"}</span>
+                    <div>
+                      <strong>Set monthly pay</strong>
+                      <small>Carries forward every month automatically</small>
+                    </div>
+                  </Link>
+                  <Link className={`ov-onboarding-step${balanceNum > 0 || assetsNum > 0 ? " is-done" : ""}`} to="/finance">
+                    <span aria-hidden="true">{balanceNum > 0 || assetsNum > 0 ? "✓" : "2"}</span>
+                    <div>
+                      <strong>Add bank balance or asset</strong>
+                      <small>Calculates your real net worth</small>
+                    </div>
+                  </Link>
+                  <Link className={`ov-onboarding-step${transactions.length > 0 || borrowedNum > 0 || lentNum > 0 ? " is-done" : ""}`} to="/loans">
+                    <span aria-hidden="true">{transactions.length > 0 || borrowedNum > 0 || lentNum > 0 ? "✓" : "3"}</span>
+                    <div>
+                      <strong>Record a loan or transaction</strong>
+                      <small>Track EMIs, bills &amp; savings rate</small>
+                    </div>
+                  </Link>
+                </div>
+              </section>
+            )}
           {/* 2. PRIORITY #1 — Cash Flow KPIs strictly for the selected period */}
           <section className="overview-section ov-kpi-section" aria-label={isYear ? "Yearly cash flow" : "Monthly cash flow"}>
             <div className="ov-kpi-grid">
@@ -517,7 +567,23 @@ export function DashboardPage() {
             <h2>Recent transactions</h2>
             <p>Your latest recorded financial activity.</p>
           </div>
-          <Link className="text-link" to="/transactions">View all <span aria-hidden="true">→</span></Link>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <ExportButtons
+              filename={`dhansetu-overview-${period}`}
+              title={`DhanSetu Overview (${periodLabel})`}
+              subtitle={`Net Worth: ${summary ? formatMoney(String(netPositionNum)) : "—"}`}
+              columns={[
+                { header: "Date", value: (t) => t.transaction_date },
+                { header: "Ref", value: (t) => t.display_id || t.id.slice(0, 8) },
+                { header: "Type", value: (t) => t.kind },
+                { header: "Category", value: (t) => t.category },
+                { header: "Description", value: (t) => t.description },
+                { header: "Amount", value: (t) => formatMoney(t.amount) },
+              ]}
+              rows={transactions}
+            />
+            <Link className="text-link" to="/transactions">View all <span aria-hidden="true">→</span></Link>
+          </div>
         </div>
         {loading || error ? null : (
           <DataTable

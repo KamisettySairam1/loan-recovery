@@ -6,10 +6,14 @@ from .google_auth import compute_profile_completion
 from .security import PAN_PATTERN, encrypt_pan, pan_fingerprint
 
 
+SUPPORTED_CURRENCIES = {"INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"}
+
+
 class RegistrationSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     email = serializers.EmailField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    email_otp = serializers.CharField(required=False, allow_blank=True, max_length=6)
 
     def validate_username(self, username):
         user_model = get_user_model()
@@ -36,6 +40,7 @@ class RegistrationSerializer(serializers.Serializer):
         return password
 
     def create(self, validated_data):
+        validated_data.pop("email_otp", None)
         return get_user_model().objects.create_user(**validated_data)
 
 
@@ -88,6 +93,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             "auth_provider",
             "has_password",
             "avatar_url",
+            "preferred_currency",
+            "preferred_timezone",
+            "email_verified",
             "profile_completion",
             "is_active",
             "is_current",
@@ -104,6 +112,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "auth_provider",
             "has_password",
             "avatar_url",
+            "email_verified",
             "profile_completion",
             "is_active",
             "is_current",
@@ -179,6 +188,20 @@ class ProfileSerializer(serializers.ModelSerializer):
         if amount is not None and amount < 0:
             raise serializers.ValidationError("Income cannot be negative.")
         return amount
+
+    def validate_preferred_currency(self, currency):
+        code = (currency or "INR").strip().upper()
+        if code not in SUPPORTED_CURRENCIES:
+            raise serializers.ValidationError(
+                f"Unsupported currency. Choose one of: {', '.join(sorted(SUPPORTED_CURRENCIES))}."
+            )
+        return code
+
+    def validate_preferred_timezone(self, tz):
+        value = (tz or "Asia/Kolkata").strip()
+        if not value or len(value) > 64:
+            raise serializers.ValidationError("Enter a valid timezone name.")
+        return value
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

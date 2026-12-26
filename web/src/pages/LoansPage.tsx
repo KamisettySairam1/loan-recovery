@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ActionIconButton } from "../components/ui/ActionIcon";
 import { DataTable } from "../components/ui/DataTable";
+import { ExportButtons } from "../components/ui/ExportButtons";
 import { RowActionMenu, type RowMenuAction } from "../components/ui/RowActionMenu";
 import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
@@ -337,19 +338,36 @@ export function LoansPage() {
           <h1>{String(meta.title || loanPage.title)}</h1>
           <p className="welcome-copy">{String(meta.subtitle || meta.description || loanPage.description)}</p>
         </div>
-        {!showForm && (
-          <button
-            className="primary-button page-action"
-            type="button"
-            onClick={() => {
-              setEditingLoan(null);
-              setForm(initialForm);
-              setShowForm(true);
-            }}
-          >
-            <span aria-hidden="true">+</span> {String(meta.create_label || loanPage.createLabel)}
-          </button>
-        )}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <ExportButtons
+            filename="dhansetu-loans"
+            title="Loans & EMI Summary"
+            columns={[
+              { header: "Ref", value: (l) => l.reference },
+              { header: "Party / Lender", value: (l) => l.counterparty_name },
+              { header: "Direction", value: (l) => (l.direction === "lent" ? "Owed to me" : "I owe") },
+              { header: "Principal", value: (l) => formatMoney(l.principal) },
+              { header: "Outstanding", value: (l) => formatMoney(l.outstanding) },
+              { header: "Rate %", value: (l) => l.annual_interest_rate ?? "—" },
+              { header: "Due Date", value: (l) => l.due_date },
+              { header: "Status", value: (l) => l.status },
+            ]}
+            rows={visibleLoans}
+          />
+          {!showForm && (
+            <button
+              className="primary-button page-action"
+              type="button"
+              onClick={() => {
+                setEditingLoan(null);
+                setForm(initialForm);
+                setShowForm(true);
+              }}
+            >
+              <span aria-hidden="true">+</span> {String(meta.create_label || loanPage.createLabel)}
+            </button>
+          )}
+        </div>
       </section>
 
       {!loading && !loadError && (

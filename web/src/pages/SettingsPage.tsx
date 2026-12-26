@@ -2,17 +2,24 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
-import { FormField, MoneyField } from "../components/ui/FormField";
+import { FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { ActiveSessionsPanel } from "../features/authentication/ActiveSessionsPanel";
 import { KycVerificationPanel } from "../features/authentication/KycVerificationPanel";
 import {
   changePassword,
+  deleteAccount,
   getProfile,
   updateProfile,
   type UserProfile,
 } from "../features/authentication/api";
+import {
+  CURRENCY_OPTIONS,
+  TIMEZONE_OPTIONS,
+  setActiveLocalePrefs,
+} from "../shared/formatters";
 import { ApiError } from "../shared/api";
 
 const page = {
@@ -42,6 +49,8 @@ export function SettingsPage() {
   const sessionSecurityEnabled = isEnabled("session_security");
   const { csrfToken, logout, refresh } = useSession();
   const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -84,6 +93,54 @@ export function SettingsPage() {
       const msg = requestError instanceof Error ? requestError.message : "Could not sign out.";
       setLogoutError(msg);
       showAlert(msg, "error");
+    }
+  }
+
+  async function handleDeleteAccount() {
+    const ok = await confirm({
+      title: "Delete (disable) your account?",
+      message:
+        "Your account will be disabled and signed out on all devices. You can recover your old account anytime with all your data intact simply by signing in again.",
+      confirmLabel: "Delete account",
+      cancelLabel: "Keep account",
+    });
+    if (!ok) return;
+    setDeletingAccount(true);
+    try {
+      const res = await deleteAccount(csrfToken);
+      showAlert(res.detail, "warning");
+      await refresh();
+    } catch (requestError) {
+      showAlert(
+        requestError instanceof Error ? requestError.message : "Could not delete account.",
+        "error",
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
+  async function saveLocalePref(nextCurrency: string, nextTimezone: string) {
+    if (!profile) return;
+    try {
+      const updated = await updateProfile(
+        {
+          ...profile,
+          preferred_currency: nextCurrency,
+          preferred_timezone: nextTimezone,
+        },
+        csrfToken,
+      );
+      setProfile(updated);
+      setSavedProfile(updated);
+      setActiveLocalePrefs(updated.preferred_currency, updated.preferred_timezone);
+      await refresh();
+      showAlert(`Updated preferences (${nextCurrency} · ${nextTimezone}).`, "success");
+    } catch (requestError) {
+      showAlert(
+        requestError instanceof Error ? requestError.message : "Could not update preferences.",
+        "error",
+      );
     }
   }
 
@@ -431,11 +488,41 @@ export function SettingsPage() {
             {page.dark}
           </button>
         </div>
+        <div className="settings-locale-grid" style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: 6 }}>
+          <SelectField
+            id="pref-currency"
+            label="Preferred currency"
+            options={CURRENCY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+            value={profile?.preferred_currency ?? "INR"}
+            onChange={(nextCur) => {
+              void saveLocalePref(nextCur, profile?.preferred_timezone ?? "Asia/Kolkata");
+            }}
+          />
+          <SelectField
+            id="pref-timezone"
+            label="Preferred timezone"
+            options={TIMEZONE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+            value={profile?.preferred_timezone ?? "Asia/Kolkata"}
+            onChange={(nextTz) => {
+              void saveLocalePref(profile?.preferred_currency ?? "INR", nextTz);
+            }}
+          />
+        </div>
         <p className="settings-note">{page.saveNote}</p>
       </section>
-      <button className="secondary-button sign-out-button" type="button" onClick={() => void signOut()}>
-        {page.signOut}
-      </button>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 15 }}>
+        <button className="secondary-button" type="button" onClick={() => void signOut()}>
+          {page.signOut}
+        </button>
+        <button
+          className="confirm-destructive-button"
+          type="button"
+          disabled={deletingAccount}
+          onClick={() => void handleDeleteAccount()}
+        >
+          {deletingAccount ? "Disabling…" : "Delete account"}
+        </button>
+      </div>
     </>
   );
 }

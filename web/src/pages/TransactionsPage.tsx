@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { ActionIconButton } from "../components/ui/ActionIcon";
 import { DataTable } from "../components/ui/DataTable";
+import { ExportButtons } from "../components/ui/ExportButtons";
 import { RowActionMenu, type RowMenuAction } from "../components/ui/RowActionMenu";
 import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
@@ -15,6 +16,7 @@ import {
   createTransaction,
   decideTransaction,
   deleteTransaction,
+  getTransactionReceipt,
   listTransactions,
   updateTransaction,
 } from "../features/transactions/api";
@@ -99,6 +101,13 @@ export function TransactionsPage() {
     tx: TransactionRecord;
     decision: "approved" | "rejected";
   } | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{
+    title: string;
+    dataUrl: string;
+    filename: string;
+  } | null>(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
+  const [receiptDraftPreview, setReceiptDraftPreview] = useState<string | null>(null);
   const [decisionComment, setDecisionComment] = useState("");
   const [deciding, setDeciding] = useState(false);
 
@@ -136,7 +145,60 @@ export function TransactionsPage() {
   function closeForm() {
     setShowForm(false);
     setEditingTransaction(null);
+    setReceiptDraftPreview(null);
     resetForm();
+  }
+
+  async function handlePickReceipt(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      showAlert("Please choose a JPEG, PNG, or WebP receipt image.", "warning");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 2.5 * 1024 * 1024) {
+      showAlert("Receipt image must be smaller than 2.5 MB.", "warning");
+      event.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setReceiptDraftPreview(dataUrl);
+      setForm((current) => ({
+        ...current,
+        receipt_image_data: dataUrl,
+        receipt_mime_input: file.type,
+        receipt_filename_input: file.name.slice(0, 160),
+        clear_receipt: false,
+      }));
+      showAlert("Receipt image ready — click Save to encrypt & attach it.", "success");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleOpenReceipt(tx: TransactionRecord) {
+    setLoadingReceiptId(tx.id);
+    try {
+      const res = await getTransactionReceipt(tx.id);
+      if (!res.has_receipt || !res.data_url) {
+        showAlert("No receipt photo attached to this transaction.", "warning");
+        return;
+      }
+      setReceiptPreview({
+        title: `${tx.description} (${formatMoney(tx.amount, tx.currency)})`,
+        dataUrl: res.data_url,
+        filename: res.filename || "receipt",
+      });
+    } catch (err) {
+      showAlert(
+        err instanceof Error ? err.message : "Could not load receipt image.",
+        "error",
+      );
+    } finally {
+      setLoadingReceiptId(null);
+    }
   }
 
   function toggleForm() {
@@ -167,6 +229,8 @@ export function TransactionsPage() {
     event.preventDefault();
     if (editingTransaction) {
       const unchanged =
+        !form.receipt_image_data &&
+        !form.clear_receipt &&
         form.kind === editingTransaction.kind &&
         Number(form.amount) === Number(editingTransaction.amount) &&
         form.category.trim() === editingTransaction.category.trim() &&
@@ -472,6 +536,46 @@ export function TransactionsPage() {
                 />
               </>
             )}
+            <div className="tx-receipt-picker" style={{ gridColumn: "1 / -1" }}>
+              <label className="form-field-label" htmlFor="tx-receipt-input">
+                Receipt / bill photo (optional, encrypted)
+              </label>
+              <div className="tx-receipt-picker-row">
+                <input
+                  id="tx-receipt-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => void handlePickReceipt(e)}
+                />
+                {(receiptDraftPreview || (editingTransaction?.has_receipt && !form.clear_receipt)) && (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    style={{ minHeight: 30, fontSize: 11 }}
+                    onClick={() => {
+                      setReceiptDraftPreview(null);
+                      setForm((curr) => ({
+                        ...curr,
+                        receipt_image_data: "",
+                        clear_receipt: true,
+                      }));
+                    }}
+                  >
+                    Remove photo
+                  </button>
+                )}
+              </div>
+              {receiptDraftPreview && (
+                <img
+                  className="tx-receipt-thumb"
+                  src={receiptDraftPreview}
+                  alt="Receipt preview"
+                />
+              )}
+              <span className="password-guidance" style={{ marginTop: 2 }}>
+                Stored encrypted in DhanSetu (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
+              </span>
+            </div>
           </FormPanel>
         </div>
       )}
@@ -479,6 +583,21 @@ export function TransactionsPage() {
       <section className="panel data-panel">
         <div className="panel-heading data-panel-heading">
           <div><h2>All transactions</h2><p>{visibleTransactions.length} of {transactions.length} recorded</p></div>
+          <ExportButtons
+            filename="dhansetu-transactions"
+            title="Transactions Ledger"
+            columns={[
+              { header: "Date", value: (t) => t.transaction_date },
+              { header: "Ref", value: (t) => t.display_id || t.id.slice(0, 8) },
+              { header: "Type", value: (t) => t.kind },
+              { header: "Category", value: (t) => t.category },
+              { header: "Description", value: (t) => t.description },
+              { header: "Frequency", value: (t) => t.frequency || "one_time" },
+              { header: "Amount", value: (t) => formatMoney(t.amount, t.currency) },
+              { header: "Status", value: (t) => t.approval_status || "not_required" },
+            ]}
+            rows={visibleTransactions}
+          />
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
@@ -500,6 +619,16 @@ export function TransactionsPage() {
                   transaction.is_latest_version &&
                   (transaction.is_current || !transaction.is_active);
                 const menuItems: RowMenuAction[] = [];
+                if (transaction.has_receipt) {
+                  menuItems.push({
+                    key: "receipt",
+                    label: loadingReceiptId === transaction.id ? "Opening…" : "View receipt",
+                    icon: "calendar",
+                    tone: "primary",
+                    disabled: isBusy || loadingReceiptId !== null,
+                    onClick: () => void handleOpenReceipt(transaction),
+                  });
+                }
                 if (transaction.is_owner !== false && canToggle) {
                   menuItems.push({
                     key: "toggle",
@@ -625,6 +754,55 @@ export function TransactionsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {receiptPreview && (
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Transaction receipt photo"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReceiptPreview(null);
+          }}
+        >
+          <div className="ds-modal" style={{ maxWidth: 640 }}>
+            <div className="ds-modal-header">
+              <h2>Receipt — {receiptPreview.filename}</h2>
+              <button
+                className="icon-close-button"
+                type="button"
+                onClick={() => setReceiptPreview(null)}
+                aria-label="Close receipt viewer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ds-modal-body" style={{ textAlign: "center" }}>
+              <p className="approval-meta" style={{ marginBottom: 10 }}>{receiptPreview.title}</p>
+              <img
+                src={receiptPreview.dataUrl}
+                alt={`Receipt for ${receiptPreview.title}`}
+                style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 10, border: "1px solid #d5e0ee" }}
+              />
+            </div>
+            <div className="ds-modal-footer">
+              <a
+                className="secondary-button"
+                href={receiptPreview.dataUrl}
+                download={receiptPreview.filename}
+              >
+                ↓ Download
+              </a>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => setReceiptPreview(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

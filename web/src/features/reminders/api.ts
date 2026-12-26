@@ -41,6 +41,16 @@ export function updateReminder(
   });
 }
 
+export function confirmReminderPayment(
+  id: number,
+  csrfToken: string,
+): Promise<ReminderRecord> {
+  return apiRequest<ReminderRecord>(`/reminders/${id}/confirm-payment/`, {
+    method: "POST",
+    csrfToken,
+  });
+}
+
 export function deleteReminder(id: number, csrfToken: string): Promise<void> {
   return apiRequest<void>(`/reminders/${id}/`, {
     method: "DELETE",

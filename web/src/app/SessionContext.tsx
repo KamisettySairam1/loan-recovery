@@ -19,15 +19,16 @@ import {
   type RegistrationDetails,
 } from "../features/authentication/api";
 import { ApiError } from "../shared/api";
+import { setActiveLocalePrefs } from "../shared/formatters";
 
 type SessionContextValue = {
   user: AuthenticatedUser | null;
   csrfToken: string;
   loading: boolean;
   error: string | null;
-  login: (credentials: Credentials) => Promise<void>;
-  loginWithGoogle: (credential: string, replaceOldest?: boolean) => Promise<void>;
-  register: (details: RegistrationDetails) => Promise<void>;
+  login: (credentials: Credentials) => Promise<AuthenticatedUser>;
+  loginWithGoogle: (credential: string, replaceOldest?: boolean) => Promise<AuthenticatedUser>;
+  register: (details: RegistrationDetails) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -44,7 +45,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const syncInFlightRef = useRef<boolean>(false);
 
   const applySession = useCallback((session: AuthenticatedUser) => {
-    const nextFingerprint = JSON.stringify(session);
+    setActiveLocalePrefs(session.preferred_currency, session.preferred_timezone);
+    const nextFingerprint = JSON.stringify({
+      ...session,
+      account_recovered: undefined,
+      recovered_message: undefined,
+    });
     if (nextFingerprint !== userFingerprintRef.current) {
       userFingerprintRef.current = nextFingerprint;
       setUser(session);
@@ -194,6 +200,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const refreshedCsrfToken = await fetchCsrfToken();
       setCsrfToken(refreshedCsrfToken);
       applySession(authenticatedUser);
+      return authenticatedUser;
     } catch (requestError) {
       const message = requestError instanceof Error
         ? requestError.message
@@ -204,15 +211,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function login(credentials: Credentials) {
-    await authenticate((token) => loginRequest(credentials, token));
+    return authenticate((token) => loginRequest(credentials, token));
   }
 
   async function loginWithGoogle(credential: string, replaceOldest = false) {
-    await authenticate((token) => loginWithGoogleRequest(credential, token, replaceOldest));
+    return authenticate((token) => loginWithGoogleRequest(credential, token, replaceOldest));
   }
 
   async function register(details: RegistrationDetails) {
-    await authenticate((token) => registerRequest(details, token));
+    return authenticate((token) => registerRequest(details, token));
   }
 
   async function logout() {

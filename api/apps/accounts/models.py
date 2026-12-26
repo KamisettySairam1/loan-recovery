@@ -122,6 +122,10 @@ class User(AbstractUser):
         default=AuthProvider.PASSWORD,
     )
     avatar_url = models.URLField(max_length=500, blank=True, default="")
+    preferred_currency = models.CharField(max_length=3, default="INR")
+    preferred_timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    email_verified = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     is_current = models.BooleanField(default=True)
     is_deleted = models.BooleanField(default=False)
 
@@ -196,5 +200,27 @@ class PasswordResetOTP(models.Model):
             models.Index(
                 fields=["email", "is_used", "expires_at"],
                 name="pw_reset_otp_lookup_idx",
+            ),
+        ]
+
+
+class EmailVerificationOTP(models.Model):
+    """Stores hashed, single-use, expiring OTPs to verify email ownership on signup."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(max_length=254)
+    otp_hash = models.CharField(max_length=128)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "email_verification_otp"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["email", "is_used", "expires_at"],
+                name="email_verify_otp_lookup_idx",
             ),
         ]

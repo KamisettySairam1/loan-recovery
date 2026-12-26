@@ -340,6 +340,34 @@ class FinanceTransactionViewSet(viewsets.ModelViewSet):
             ).data
         )
 
+    @action(detail=True, methods=["get"], url_path="receipt")
+    def receipt(self, request, pk=None):
+        from apps.core.media_storage import decrypt_receipt
+
+        instance = self.get_object()
+        if (
+            instance.user_id != request.user.id
+            and instance.counterparty_user_id != request.user.id
+        ):
+            raise PermissionDenied("You do not have access to this receipt.")
+        if not instance.receipt_image_encrypted:
+            return Response({"has_receipt": False, "data_url": None, "filename": ""})
+        try:
+            data_url = decrypt_receipt(instance.receipt_image_encrypted, instance.receipt_mime)
+        except Exception:
+            return Response(
+                {"detail": "Receipt could not be decrypted."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return Response(
+            {
+                "has_receipt": True,
+                "data_url": data_url,
+                "mime": instance.receipt_mime or "image/jpeg",
+                "filename": instance.receipt_filename or "receipt",
+            }
+        )
+
     @action(detail=True, methods=["get"], url_path="approval-history")
     def approval_history(self, request, pk=None):
         instance = self.get_object()

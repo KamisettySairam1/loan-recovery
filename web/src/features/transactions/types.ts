@@ -40,6 +40,8 @@ export type TransactionRecord = LifecycleRecord & {
   decided_at?: string | null;
   can_decide?: boolean;
   is_owner?: boolean;
+  has_receipt?: boolean;
+  receipt_filename?: string;
   created_at: string;
 };
 
@@ -53,6 +55,10 @@ export type TransactionInput = {
   transaction_date: string;
   counterparty_username?: string;
   initiator_note?: string;
+  receipt_image_data?: string;
+  receipt_mime_input?: string;
+  receipt_filename_input?: string;
+  clear_receipt?: boolean;
 };
 
 export type CounterpartyOption = {
