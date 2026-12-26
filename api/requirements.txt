@@ -3,4 +3,6 @@ djangorestframework>=3.16,<3.17
 django-cors-headers>=4.7,<5.0
 dj-database-url>=2.2,<3.0
 psycopg[binary]>=3.2,<4.0
+cryptography>=44,<47
 python-dotenv>=1.0,<2.0
+gunicorn>=22,<24

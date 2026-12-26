@@ -38,6 +38,9 @@ htmlcov/
 .vercel/
 api/staticfiles/
 
+# Local private notes and scratch files (same level as web/ and api/)
+/local/
+
 # Operating system files
 .DS_Store
 Thumbs.db

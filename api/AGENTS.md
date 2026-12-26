@@ -21,10 +21,11 @@ Read the repository `AGENTS.md` and README as well as this file before changing 
 - Use database transactions for multi-step balance, payment, allocation, or recovery operations. Add database constraints for invariants that must always hold.
 - Keep serverless database connection lifetimes short and use the managed provider's pooler where available. Never run schema migrations during request handling or function initialization.
 - Keep an auditable history for material financial or account-state changes. Do not log passwords, session identifiers, payment credentials, or unnecessary borrower personal data.
+- Minimize collection of identity data. PAN values must be encrypted by the API before storage, must never be returned in plaintext or logged, and must use the API-only `PAN_ENCRYPTION_KEY`.
 - Use synthetic data only in fixtures, tests, and examples.
 
 ## Validation
 
-- Run `python api\manage.py test` for backend changes.
+- Run `python api\manage.py test apps.accounts apps.core apps.finance apps.groups apps.loans apps.preferences apps.reminders apps.reports` for all backend tests.
 - Run `python api\manage.py check` and review generated migrations when changing Django configuration or models.
-- Commit migrations alongside the model changes that created them.
+- Keep Django migrations synchronized for tests and clean bootstraps. For the existing PostgreSQL database, also add guarded, rerunnable DDL to `api/sql/inspect_dhansetu.sql`; it is a schema-upgrade script and must not emit record-inspection results.
