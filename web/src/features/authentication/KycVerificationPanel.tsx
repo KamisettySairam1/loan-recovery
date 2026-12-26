@@ -49,39 +49,16 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
-/**
- * Validates that an uploaded KYC image is a real, clear, properly proportioned
- * human photo (or ID card containing a human portrait) rather than a random
- * icon, blank canvas, logo, or extreme banner.
- */
-async function validateHumanImage(
-  file: File,
+async function validateHumanDataUrl(
+  dataUrl: string,
+  mime: string,
   kind: "profile" | "aadhaar",
 ): Promise<{ ok: true; dataUrl: string; mime: string } | { ok: false; error: string }> {
-  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-    return {
-      ok: false,
-      error: "Only clear JPEG, PNG, or WebP photos are allowed (no GIF, SVG, or PDF).",
-    };
-  }
-  const minBytes = kind === "profile" ? 5_000 : 10_000;
-  if (file.size < minBytes) {
-    return {
-      ok: false,
-      error: `Image is too small or blank. Upload a real photo (minimum ${minBytes / 1000} KB).`,
-    };
-  }
-  if (file.size > 2.5 * 1024 * 1024) {
-    return { ok: false, error: "Please select an image smaller than 2.5 MB." };
-  }
-
-  let dataUrl: string;
   let img: HTMLImageElement;
   try {
-    dataUrl = await readFileAsDataUrl(file);
     img = await loadImage(dataUrl);
   } catch {
-    return { ok: false, error: "Could not read or decode this image." };
+    return { ok: false, error: "Could not decode this image." };
   }
 
   const w = img.naturalWidth;
@@ -157,7 +134,43 @@ async function validateHumanImage(
     }
   }
 
-  return { ok: true, dataUrl, mime: file.type };
+  return { ok: true, dataUrl, mime };
+}
+
+/**
+ * Validates that an uploaded KYC image is a real, clear, properly proportioned
+ * human photo (or ID card containing a human portrait) rather than a random
+ * icon, blank canvas, logo, or extreme banner.
+ */
+async function validateHumanImage(
+  file: File,
+  kind: "profile" | "aadhaar",
+): Promise<{ ok: true; dataUrl: string; mime: string } | { ok: false; error: string }> {
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    return {
+      ok: false,
+      error: "Only clear JPEG, PNG, or WebP photos are allowed (no GIF, SVG, or PDF).",
+    };
+  }
+  const minBytes = kind === "profile" ? 5_000 : 10_000;
+  if (file.size < minBytes) {
+    return {
+      ok: false,
+      error: `Image is too small or blank. Upload a real photo (minimum ${minBytes / 1000} KB).`,
+    };
+  }
+  if (file.size > 2.5 * 1024 * 1024) {
+    return { ok: false, error: "Please select an image smaller than 2.5 MB." };
+  }
+
+  let dataUrl: string;
+  try {
+    dataUrl = await readFileAsDataUrl(file);
+  } catch {
+    return { ok: false, error: "Could not read or decode this image." };
+  }
+
+  return validateHumanDataUrl(dataUrl, file.type, kind);
 }
 
 export function KycVerificationPanel({
@@ -167,7 +180,7 @@ export function KycVerificationPanel({
   profile: UserProfile | null;
   onUpdated: (next: UserProfile) => void;
 }) {
-  const { csrfToken, refresh } = useSession();
+  const { user, csrfToken, refresh } = useSession();
   const { isEnabled, getMeta } = useFeatureConfig();
   const digilockerEnabled = isEnabled("digilocker", false);
   const digilockerMeta = getMeta("digilocker");
@@ -190,7 +203,41 @@ export function KycVerificationPanel({
   const [digi, setDigi] = useState<DigiLockerStatus | null>(null);
   const [plan, setPlan] = useState<Entitlements | null>(null);
   const [validating, setValidating] = useState<string | null>(null);
+  const [importingGoogle, setImportingGoogle] = useState(false);
   const [saving, setSaving] = useState(false);
+  const googleAvatarUrl = (profile?.avatar_url || user?.avatar_url || "").trim();
+
+  async function handleImportGooglePhoto() {
+    setImportingGoogle(true);
+    setValidating("profile");
+    try {
+      const res = await apiRequest<{ data_url: string; mime: string }>("/auth/kyc/google-photo/");
+      const check = await validateHumanDataUrl(res.data_url, res.mime, "profile");
+      if (!check.ok) {
+        showAlert(
+          `Your Google photo didn't pass our face check: ${check.error} Please upload a clear selfie instead.`,
+          "warning",
+        );
+        return;
+      }
+      setPhotoData({ dataUrl: check.dataUrl, mime: check.mime });
+      setPhotoPreview(check.dataUrl);
+      showAlert(
+        "Google profile photo passed the face check! Tick the confirmation box below and click Save details.",
+        "success",
+      );
+    } catch (err) {
+      showAlert(
+        err instanceof Error
+          ? err.message
+          : "Could not import your Google photo. Please upload a selfie directly.",
+        "error",
+      );
+    } finally {
+      setValidating(null);
+      setImportingGoogle(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -330,7 +377,32 @@ export function KycVerificationPanel({
         <div className="kyc-grid" style={{ gridColumn: "1 / -1" }}>
           <div className="kyc-upload-card">
             <strong>Profile Photo (Selfie)</strong>
-            {photoPreview && <img className="kyc-preview-thumb" src={photoPreview} alt="Profile preview" />}
+            {(photoPreview || (!profile?.has_profile_photo && googleAvatarUrl)) && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <img
+                  className="kyc-preview-thumb"
+                  src={photoData?.dataUrl || photoPreview || googleAvatarUrl}
+                  alt="Profile preview"
+                  referrerPolicy="no-referrer"
+                />
+                {!photoData && !profile?.has_profile_photo && googleAvatarUrl && (
+                  <div style={{ display: "grid", gap: 6, flex: 1, minWidth: 160 }}>
+                    <span className="display-id-pill" style={{ width: "fit-content" }}>
+                      From Google (not saved for KYC yet)
+                    </span>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      style={{ width: "fit-content", minHeight: 30, fontSize: 11 }}
+                      disabled={importingGoogle || validating !== null}
+                      onClick={() => void handleImportGooglePhoto()}
+                    >
+                      {importingGoogle ? "Checking face…" : "Use & verify Google photo"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -341,7 +413,7 @@ export function KycVerificationPanel({
               {validating === "profile"
                 ? "Checking face & clarity…"
                 : photoData
-                  ? "✓ Selfie validated & ready"
+                  ? "✓ Photo validated & ready — confirm below and save"
                   : profile?.has_profile_photo
                     ? "Encrypted photo on file"
                     : "Clear, well-lit selfie (min 200×200, JPEG/PNG/WebP)"}
