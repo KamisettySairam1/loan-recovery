@@ -82,6 +82,25 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
     decision_comment = serializers.SerializerMethodField()
     can_decide = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
+    has_receipt = serializers.SerializerMethodField()
+    receipt_image_data = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+    )
+    receipt_mime_input = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=40,
+        write_only=True,
+    )
+    receipt_filename_input = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=160,
+        write_only=True,
+    )
+    clear_receipt = serializers.BooleanField(required=False, default=False, write_only=True)
 
     class Meta:
         model = FinanceTransaction
@@ -113,6 +132,12 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             "decided_at",
             "can_decide",
             "is_owner",
+            "has_receipt",
+            "receipt_filename",
+            "receipt_image_data",
+            "receipt_mime_input",
+            "receipt_filename_input",
+            "clear_receipt",
             "is_active",
             "is_current",
             "is_deleted",
@@ -174,6 +199,9 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
     def get_is_owner(self, tx):
         request = self.context.get("request")
         return bool(request and request.user.is_authenticated and tx.user_id == request.user.id)
+
+    def get_has_receipt(self, tx):
+        return bool(getattr(tx, "receipt_image_encrypted", ""))
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -241,9 +269,22 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        from apps.core.media_storage import encrypt_receipt, validate_receipt_payload
+
         counterparty = validated_data.pop("counterparty_username", None)
         initiator_note = (validated_data.pop("initiator_note", "") or "").strip()
+        receipt_data = validated_data.pop("receipt_image_data", "") or ""
+        receipt_mime = (validated_data.pop("receipt_mime_input", "") or "image/jpeg").strip().lower()
+        receipt_filename = (validated_data.pop("receipt_filename_input", "") or "").strip()[:160]
+        validated_data.pop("clear_receipt", None)
         validated_data.pop("change_reason", None)
+        if receipt_data:
+            err = validate_receipt_payload(receipt_data, receipt_mime)
+            if err:
+                raise serializers.ValidationError({"receipt_image_data": err})
+            validated_data["receipt_image_encrypted"] = encrypt_receipt(receipt_data)
+            validated_data["receipt_mime"] = receipt_mime
+            validated_data["receipt_filename"] = receipt_filename or "receipt"
         if counterparty is not None:
             validated_data["counterparty_user"] = counterparty
             validated_data["approval_status"] = FinanceTransaction.ApprovalStatus.PENDING
@@ -252,8 +293,25 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
+        from apps.core.media_storage import encrypt_receipt, validate_receipt_payload
+
         validated_data.pop("counterparty_username", None)
         initiator_note = validated_data.pop("initiator_note", None)
+        receipt_data = validated_data.pop("receipt_image_data", None)
+        receipt_mime = (validated_data.pop("receipt_mime_input", "") or "image/jpeg").strip().lower()
+        receipt_filename = (validated_data.pop("receipt_filename_input", "") or "").strip()[:160]
+        clear_receipt = validated_data.pop("clear_receipt", False)
+        if clear_receipt:
+            validated_data["receipt_image_encrypted"] = ""
+            validated_data["receipt_mime"] = ""
+            validated_data["receipt_filename"] = ""
+        elif receipt_data:
+            err = validate_receipt_payload(receipt_data, receipt_mime)
+            if err:
+                raise serializers.ValidationError({"receipt_image_data": err})
+            validated_data["receipt_image_encrypted"] = encrypt_receipt(receipt_data)
+            validated_data["receipt_mime"] = receipt_mime
+            validated_data["receipt_filename"] = receipt_filename or "receipt"
         if initiator_note is not None:
             validated_data["initiator_note_encrypted"] = encrypt_text(initiator_note.strip())
         return super().update(instance, validated_data)

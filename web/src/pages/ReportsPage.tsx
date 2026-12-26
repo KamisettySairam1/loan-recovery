@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
+import { ExportButtons } from "../components/ui/ExportButtons";
 import { PageStatus } from "../components/ui/PageStatus";
 import { reportPage } from "../features/reports/metadata";
 import { getFinancialSummary } from "../features/reports/api";
@@ -46,6 +47,23 @@ export function ReportsPage() {
           <h1>{String(meta.title || reportPage.title)}</h1>
           <p className="welcome-copy">{String(meta.subtitle || meta.description || reportPage.description)}</p>
         </div>
+        {summary && !loading && !error && (
+          <ExportButtons
+            filename="dhansetu-reports-cashflow"
+            title="Monthly Cash Flow Report"
+            subtitle={`Net Position: ${formatMoney(summary.net_position)} · Savings Rate: ${summary.savings_rate}%`}
+            columns={[
+              { header: "Month", value: (m) => m.month },
+              { header: "Income", value: (m) => formatMoney(m.income) },
+              { header: "Expenses", value: (m) => formatMoney(m.expenses) },
+              {
+                header: "Net Cash Flow",
+                value: (m) => formatMoney(String((Number(m.income) - Number(m.expenses)).toFixed(2))),
+              },
+            ]}
+            rows={summary.monthly_cash_flow}
+          />
+        )}
       </section>
 
       <PageStatus loading={loading} error={error} onRetry={() => void load()} />

@@ -23,6 +23,11 @@ export type AuthenticatedUser = {
   auth_provider?: string;
   has_password?: boolean;
   avatar_url?: string;
+  preferred_currency?: string;
+  preferred_timezone?: string;
+  email_verified?: boolean;
+  account_recovered?: boolean;
+  recovered_message?: string;
   kyc_status?: string;
   digilocker_verified?: boolean;
   profile_completion?: ProfileCompletion;
@@ -71,6 +76,7 @@ export type ActiveSessionsResponse = {
 
 export type RegistrationDetails = Credentials & {
   email: string;
+  email_otp?: string;
 };
 
 export type UserProfile = {
@@ -96,6 +102,9 @@ export type UserProfile = {
   auth_provider?: string;
   has_password?: boolean;
   avatar_url?: string;
+  preferred_currency?: string;
+  preferred_timezone?: string;
+  email_verified?: boolean;
   profile_completion?: ProfileCompletion;
 };
 
@@ -247,6 +256,24 @@ export function resetPasswordWithOtp(
   return apiRequest<{ detail: string }>("/auth/password/reset/", {
     method: "POST",
     body: payload,
+    csrfToken,
+  });
+}
+
+export function sendSignupEmailOtp(
+  payload: { email: string; username?: string },
+  csrfToken: string,
+): Promise<{ detail: string; email_mode?: string }> {
+  return apiRequest<{ detail: string; email_mode?: string }>("/auth/register/send-otp/", {
+    method: "POST",
+    body: payload,
+    csrfToken,
+  });
+}
+
+export function deleteAccount(csrfToken: string): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/auth/account/delete/", {
+    method: "POST",
     csrfToken,
   });
 }

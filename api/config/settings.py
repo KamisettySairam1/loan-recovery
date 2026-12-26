@@ -245,6 +245,27 @@ REST_FRAMEWORK = {
     ],
 }
 
+# Optional Redis cache / real-time readiness (falls back safely to LocMem when unset)
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "TIMEOUT": 300,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "dhansetu-default",
+        }
+    }
+
+# Secret header used by external free cron schedulers to trigger automated due reminder emails
+REMINDER_CRON_SECRET = os.getenv("REMINDER_CRON_SECRET", "").strip()
+
 CROSS_SITE_COOKIES = (
     not DEBUG
     and os.getenv("DJANGO_CROSS_SITE_COOKIES", "false").lower() in {"1", "true", "yes"}

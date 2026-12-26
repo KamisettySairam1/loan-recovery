@@ -41,6 +41,9 @@ const DEFAULT_MODULE_ICONS: Record<string, string> = {
   tools: "◷",
 };
 
+const FEEDBACK_FORM_URL =
+  "https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor";
+
 export function HeaderNav() {
   const { user, logout } = useSession();
   const { features, isEnabled, getMeta, getLabel } = useFeatureConfig();
@@ -294,6 +297,20 @@ export function HeaderNav() {
                   </span>
                 </button>
               )}
+              <a
+                className="fuse-dropdown-item"
+                href={FEEDBACK_FORM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setOpenMenu(null)}
+              >
+                <span className="fuse-dropdown-icon" aria-hidden="true">💬</span>
+                <span className="fuse-dropdown-copy">
+                  <strong>Share Beta Feedback</strong>
+                  <span>Help us improve DhanSetu (anonymous)</span>
+                </span>
+              </a>
               <button
                 className="fuse-dropdown-item"
                 type="button"
@@ -385,6 +402,19 @@ export function HeaderNav() {
                   ))}
                 </div>
               ))}
+              <a
+                className="fuse-dropdown-item"
+                href={FEEDBACK_FORM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={closeMobile}
+              >
+                <span className="fuse-dropdown-icon" aria-hidden="true">💬</span>
+                <span className="fuse-dropdown-copy">
+                  <strong>Share Beta Feedback</strong>
+                  <span>Help us improve DhanSetu</span>
+                </span>
+              </a>
             </nav>
           </>,
           document.body,

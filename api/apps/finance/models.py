@@ -105,6 +105,9 @@ class FinanceTransaction(VersionedRecord):
         default=Frequency.ONE_TIME,
     )
     change_reason = models.CharField(max_length=240, blank=True, default="")
+    receipt_image_encrypted = models.TextField(blank=True, default="", editable=False)
+    receipt_mime = models.CharField(max_length=40, blank=True, default="")
+    receipt_filename = models.CharField(max_length=160, blank=True, default="")
     transaction_date = models.DateField()
     idempotency_key = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

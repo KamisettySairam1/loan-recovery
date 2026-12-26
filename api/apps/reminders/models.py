@@ -34,6 +34,9 @@ class Reminder(VersionedRecord):
         choices=Status.choices,
         default=Status.OPEN,
     )
+    last_auto_sent_at = models.DateTimeField(null=True, blank=True)
+    payment_confirmed = models.BooleanField(default=False)
+    payment_confirmed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

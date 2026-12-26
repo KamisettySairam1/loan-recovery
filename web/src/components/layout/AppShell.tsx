@@ -26,7 +26,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <footer className="app-footer">
           <div className="app-footer-content">
-            <span>{brandName} <span aria-hidden="true">·</span> {tagline}</span>
+            <span>
+              {brandName} <span aria-hidden="true">·</span> {tagline}{" "}
+              <span aria-hidden="true">·</span>{" "}
+              <a
+                className="footer-company-link"
+                href="https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Send feedback
+              </a>
+            </span>
             <span>
               {copyrightParts.length > 1 ? (
                 <>

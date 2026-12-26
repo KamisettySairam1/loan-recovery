@@ -89,6 +89,13 @@ export function decideTransaction(
   });
 }
 
+export function getTransactionReceipt(
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ has_receipt: boolean; data_url: string | null; mime?: string; filename?: string }> {
+  return apiRequest(`/finance/transactions/${id}/receipt/`, { signal });
+}
+
 export function getTransactionApprovalHistory(
   id: string,
   signal?: AbortSignal,

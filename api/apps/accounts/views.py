@@ -60,6 +60,9 @@ def _session_payload(user, request=None):
         "display_name": user.get_full_name() or user.get_username(),
         "auth_provider": getattr(user, "auth_provider", "password"),
         "avatar_url": getattr(user, "avatar_url", ""),
+        "preferred_currency": getattr(user, "preferred_currency", "INR") or "INR",
+        "preferred_timezone": getattr(user, "preferred_timezone", "Asia/Kolkata") or "Asia/Kolkata",
+        "email_verified": bool(getattr(user, "email_verified", False)),
         "kyc_status": getattr(user, "kyc_status", "unverified"),
         "digilocker_verified": getattr(user, "digilocker_verified", False),
         "profile_completion": compute_profile_completion(user),
@@ -107,13 +110,161 @@ class SessionView(APIView):
 
 
 @method_decorator(csrf_protect, name="dispatch")
+class SendSignupEmailOtpView(APIView):
+    """Sends a 6-digit OTP to verify email ownership during signup."""
+
+    permission_classes = [permissions.AllowAny]
+    OTP_TTL_MINUTES = 10
+    RESEND_COOLDOWN_SECONDS = 30
+
+    def post(self, request):
+        import hashlib
+        import secrets
+        from datetime import timedelta
+        from django.core.validators import validate_email as django_validate_email
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.core.email_service import get_email_provider, is_email_configured, send_app_email
+        from .models import EmailVerificationOTP
+
+        email = (request.data.get("email") or "").strip().lower()
+        username = (request.data.get("username") or "").strip()
+        try:
+            django_validate_email(email)
+        except DjangoValidationError:
+            return Response(
+                {"email": ["Enter a valid email address."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user_model = get_user_model()
+        if user_model.objects.filter(email__iexact=email).exists():
+            return Response(
+                {"email": ["This email address is already registered. Please sign in instead."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if username and user_model.objects.filter(username__iexact=username).exists():
+            return Response(
+                {"username": ["This username is already in use."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recent = (
+            EmailVerificationOTP.objects.filter(email__iexact=email, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+        if recent:
+            elapsed = (timezone.now() - recent.created_at).total_seconds()
+            if elapsed < self.RESEND_COOLDOWN_SECONDS:
+                wait_s = int(self.RESEND_COOLDOWN_SECONDS - elapsed)
+                return Response(
+                    {
+                        "detail": f"Please wait {wait_s}s before requesting a new code.",
+                        "retry_after": wait_s,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        otp_hash = hashlib.sha256(f"{email}:{otp_code}".encode("utf-8")).hexdigest()
+        EmailVerificationOTP.objects.filter(email__iexact=email, is_used=False).update(
+            is_used=True
+        )
+        otp_record = EmailVerificationOTP.objects.create(
+            email=email,
+            otp_hash=otp_hash,
+            expires_at=timezone.now() + timedelta(minutes=self.OTP_TTL_MINUTES),
+        )
+
+        mode = get_email_provider()
+        if not is_email_configured() and not settings.DEBUG:
+            return Response(
+                {
+                    "detail": (
+                        f"Email verification code generated (valid for {self.OTP_TTL_MINUTES} minutes). "
+                        "Email provider is not configured on this environment — ask admin to set SMTP/Brevo."
+                    ),
+                    "email_mode": mode,
+                }
+            )
+
+        try:
+            send_app_email(
+                subject="DhanSetu — Verify your email address",
+                body=(
+                    f"Welcome to DhanSetu!\n\n"
+                    f"Your 6-digit email verification code is: {otp_code}\n\n"
+                    f"This code expires in {self.OTP_TTL_MINUTES} minutes. "
+                    f"If you didn't request this, you can safely ignore this email."
+                ),
+                recipient=email,
+            )
+        except Exception as exc:
+            otp_record.is_used = True
+            otp_record.save(update_fields=["is_used"])
+            return Response(
+                {"detail": f"Could not send verification email right now: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "detail": f"A 6-digit verification code was sent to {email} (valid for {self.OTP_TTL_MINUTES} minutes).",
+                "email_mode": mode,
+            }
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    @transaction.atomic
     def post(self, request):
+        import hashlib
+        from .models import EmailVerificationOTP
+
         serializer = RegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        email = (serializer.validated_data.get("email") or "").strip().lower()
+        otp_input = (serializer.validated_data.get("email_otp") or "").strip()
+        email_verified = False
+
+        if email and otp_input:
+            otp_record = (
+                EmailVerificationOTP.objects.select_for_update()
+                .filter(email__iexact=email, is_used=False)
+                .order_by("-created_at")
+                .first()
+            )
+            if not otp_record or otp_record.expires_at < timezone.now():
+                return Response(
+                    {"email_otp": ["Verification code has expired. Please request a new OTP."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if otp_record.attempts >= 5:
+                otp_record.is_used = True
+                otp_record.save(update_fields=["is_used"])
+                return Response(
+                    {"email_otp": ["Too many invalid attempts. Please request a new OTP."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            expected_hash = hashlib.sha256(f"{email}:{otp_input}".encode("utf-8")).hexdigest()
+            if expected_hash != otp_record.otp_hash:
+                otp_record.attempts += 1
+                otp_record.save(update_fields=["attempts"])
+                return Response(
+                    {"email_otp": ["Invalid 6-digit verification code."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            otp_record.is_used = True
+            otp_record.save(update_fields=["is_used"])
+            email_verified = True
+
         user = serializer.save()
+        if email_verified:
+            user.email_verified = True
+            user.save(update_fields=["email_verified"])
         login(request, user)
         register_tracked_session(request, user)
         if not getattr(user, "profile_photo_encrypted", "") and (
@@ -128,11 +279,35 @@ class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
+        username_input = (request.data.get("username") or "").strip()
+        password_input = request.data.get("password") or ""
+        recovered = False
+
         user = authenticate(
             request=request,
-            username=request.data.get("username", ""),
-            password=request.data.get("password", ""),
+            username=username_input,
+            password=password_input,
         )
+        if user is None:
+            user_model = get_user_model()
+            candidate = (
+                user_model.objects.filter(username__iexact=username_input).first()
+                or user_model.objects.filter(email__iexact=username_input).first()
+            )
+            if (
+                candidate is not None
+                and candidate.is_deleted
+                and candidate.is_current
+                and candidate.has_usable_password()
+                and candidate.check_password(password_input)
+            ):
+                candidate.is_deleted = False
+                candidate.is_active = True
+                candidate.deleted_at = None
+                candidate.save(update_fields=["is_deleted", "is_active", "deleted_at"])
+                user = candidate
+                recovered = True
+
         if user is None:
             return Response(
                 {"detail": "The username or password is incorrect."},
@@ -152,7 +327,13 @@ class LoginView(APIView):
             getattr(user, "avatar_url", "") or ""
         ).strip():
             sync_google_avatar_to_profile_photo(user)
-        return Response(_session_payload(user, request))
+        payload = _session_payload(user, request)
+        if recovered:
+            payload["account_recovered"] = True
+            payload["recovered_message"] = (
+                "Welcome back! Your previously deleted account has been recovered with all your data intact."
+            )
+        return Response(payload)
 
 
 class GoogleConfigView(APIView):
@@ -210,7 +391,14 @@ class GoogleLoginView(APIView):
                 user.set_unusable_password()
                 user.save(update_fields=["password"])
 
-        if not user.is_active or user.is_deleted or not user.is_current:
+        recovered = False
+        if user.is_deleted and user.is_current:
+            user.is_deleted = False
+            user.is_active = True
+            user.deleted_at = None
+            user.save(update_fields=["is_deleted", "is_active", "deleted_at"])
+            recovered = True
+        elif not user.is_active or not user.is_current:
             return Response(
                 {"detail": "This account is currently disabled."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -231,7 +419,43 @@ class GoogleLoginView(APIView):
             getattr(user, "avatar_url", "") or ""
         ).strip():
             sync_google_avatar_to_profile_photo(user)
-        return Response(_session_payload(user, request))
+        payload = _session_payload(user, request)
+        if recovered:
+            payload["account_recovered"] = True
+            payload["recovered_message"] = (
+                "Welcome back! Your previously deleted account has been recovered with all your data intact."
+            )
+        return Response(payload)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class DeleteAccountView(APIView):
+    """Soft-deletes (disables) the authenticated user's account and ends all sessions.
+    Signing back in later with valid credentials or Google automatically restores it.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        user = request.user
+        UserSession.objects.filter(user=user, is_active=True).update(
+            is_active=False,
+            revoked_at=timezone.now(),
+            revoked_reason="account_deleted",
+        )
+        user.is_deleted = True
+        user.deleted_at = timezone.now()
+        user.save(update_fields=["is_deleted", "deleted_at"])
+        logout(request)
+        return Response(
+            {
+                "detail": (
+                    "Your account has been disabled and signed out on all devices. "
+                    "Sign in again anytime to recover your account with all your data."
+                )
+            }
+        )
 
 
 @method_decorator(csrf_protect, name="dispatch")

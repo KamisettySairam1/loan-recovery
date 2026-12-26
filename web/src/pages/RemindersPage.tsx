@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ActionIconButton } from "../components/ui/ActionIcon";
+import { ExportButtons } from "../components/ui/ExportButtons";
 import { FormField } from "../components/ui/FormField";
 import {
   LifecycleFilterControls,
@@ -314,6 +315,18 @@ export function RemindersPage() {
             <h2>{reminderPage.listTitle}</h2>
             <p>{dueCount} due · {upcomingCount} upcoming · {currentReminders.length - dueCount - upcomingCount} completed</p>
           </div>
+          <ExportButtons
+            filename="dhansetu-reminders"
+            title="Reminders List"
+            columns={[
+              { header: "Title", value: (r) => r.title },
+              { header: "Due At", value: (r) => formatDueAt(r.due_at) },
+              { header: "Recipient", value: (r) => (r.recipient_type === "other" ? r.recipient_name || "Other" : "For me") },
+              { header: "Status", value: (r) => r.status },
+              { header: "Notes", value: (r) => r.notes },
+            ]}
+            rows={visibleReminders}
+          />
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         <PageStatus loading={loading} error={null} />
@@ -362,6 +375,32 @@ export function RemindersPage() {
                         tone="primary"
                         onClick={() => setNotifyTarget(reminder)}
                       />
+                    )}
+                    {!isCompleted && reminder.is_active && reminder.is_current && isDue && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}
+                        onClick={() => {
+                          setUpdatingId(reminder.id);
+                          void import("../features/reminders/api")
+                            .then(({ confirmReminderPayment }) => confirmReminderPayment(reminder.id, csrfToken))
+                            .then((saved) => {
+                              setReminders((curr) => replaceVersion(curr, reminder, saved));
+                              showAlert("Payment confirmed and reminder marked complete.", "success");
+                            })
+                            .catch((err: unknown) => {
+                              showAlert(
+                                err instanceof Error ? err.message : "Could not confirm payment.",
+                                "error",
+                              );
+                            })
+                            .finally(() => setUpdatingId(null));
+                        }}
+                        disabled={updatingId !== null}
+                      >
+                        ✓ Confirm paid
+                      </button>
                     )}
                     {!isCompleted && reminder.is_active && reminder.is_current && (
                       <ActionIconButton

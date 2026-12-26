@@ -4,6 +4,7 @@ from .views import (
     ActiveSessionsView,
     CredentialPasswordChangeView,
     CsrfTokenView,
+    DeleteAccountView,
     DigiLockerInitiateView,
     DigiLockerStatusView,
     EntitlementsView,
@@ -21,6 +22,7 @@ from .views import (
     ResetPasswordView,
     RevokeOtherSessionsView,
     RevokeSessionView,
+    SendSignupEmailOtpView,
     SessionView,
 )
 
@@ -29,7 +31,9 @@ app_name = "accounts"
 urlpatterns = [
     path("csrf/", CsrfTokenView.as_view(), name="csrf"),
     path("session/", SessionView.as_view(), name="session"),
+    path("register/send-otp/", SendSignupEmailOtpView.as_view(), name="register-send-otp"),
     path("register/", RegisterView.as_view(), name="register"),
+    path("account/delete/", DeleteAccountView.as_view(), name="account-delete"),
     path("login/", LoginView.as_view(), name="login"),
     path("google/config/", GoogleConfigView.as_view(), name="google-config"),
     path("google/", GoogleLoginView.as_view(), name="google-login"),

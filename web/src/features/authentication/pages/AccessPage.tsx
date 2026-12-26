@@ -12,6 +12,7 @@ import {
   fetchGoogleAuthConfig,
   requestPasswordResetOtp,
   resetPasswordWithOtp,
+  sendSignupEmailOtp,
   type GoogleAuthConfig,
   type TrackedSession,
 } from "../api";
@@ -108,6 +109,10 @@ export function AccessPage({ mode }: AccessPageProps) {
   const [authView, setAuthView] = useState<"default" | "forgot" | "change">("default");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [signupOtp, setSignupOtp] = useState("");
+  const [signupOtpSent, setSignupOtpSent] = useState(false);
+  const [signupOtpSending, setSignupOtpSending] = useState(false);
+  const [signupOtpCooldown, setSignupOtpCooldown] = useState(0);
   const [password, setPassword] = useState("");
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
@@ -137,6 +142,10 @@ export function AccessPage({ mode }: AccessPageProps) {
     setAuthView("default");
     setUsername("");
     setEmail("");
+    setSignupOtp("");
+    setSignupOtpSent(false);
+    setSignupOtpSending(false);
+    setSignupOtpCooldown(0);
     setPassword("");
     setForgotEmail("");
     setForgotStep("request");
@@ -160,6 +169,14 @@ export function AccessPage({ mode }: AccessPageProps) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (signupOtpCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setSignupOtpCooldown((seconds) => (seconds <= 1 ? 0 : seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [signupOtpCooldown]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -199,8 +216,16 @@ export function AccessPage({ mode }: AccessPageProps) {
           setSubmitting(true);
           setDeviceConflict(null);
           void loginWithGoogle(cred).then(
-            () => {
-              showAlert(`Welcome back to ${brandName}!`, "success");
+            (res) => {
+              if (res.account_recovered) {
+                showAlert(
+                  res.recovered_message ||
+                    "Welcome back! Your previously deleted account has been recovered with all your data intact.",
+                  "success",
+                );
+              } else {
+                showAlert(`Welcome back to ${brandName}!`, "success");
+              }
               navigate(redirectTo, { replace: true });
             },
             (requestError: unknown) => {
@@ -304,6 +329,36 @@ export function AccessPage({ mode }: AccessPageProps) {
     }
   }
 
+  async function handleSendSignupOtp() {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      showAlert("Enter a valid email address first to receive your OTP.", "warning");
+      return;
+    }
+    setSignupOtpSending(true);
+    setFieldErrors({});
+    try {
+      const csrf = await fetchCsrfToken();
+      const res = await sendSignupEmailOtp(
+        { email: cleanEmail, username: username.trim() || undefined },
+        csrf,
+      );
+      setSignupOtpSent(true);
+      setSignupOtpCooldown(30);
+      setStatusMessage(res.detail);
+      showAlert(res.detail, "success");
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        setFieldErrors(requestError.fieldErrors);
+        showAlert(requestError.message, "error");
+      } else {
+        showAlert("Could not send verification OTP right now.", "error");
+      }
+    } finally {
+      setSignupOtpSending(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
@@ -313,10 +368,23 @@ export function AccessPage({ mode }: AccessPageProps) {
     setDeviceConflict(null);
     try {
       if (mode === "login") {
-        await login({ username, password });
-        showAlert(`Signed in to ${brandName}.`, "success");
+        const res = await login({ username, password });
+        if (res.account_recovered) {
+          showAlert(
+            res.recovered_message ||
+              "Welcome back! Your previously deleted account has been recovered with all your data intact.",
+            "success",
+          );
+        } else {
+          showAlert(`Signed in to ${brandName}.`, "success");
+        }
       } else {
-        await register({ username, email, password });
+        await register({
+          username,
+          email: email.trim().toLowerCase(),
+          password,
+          email_otp: signupOtp.trim() || undefined,
+        });
         showAlert("Account created successfully! Welcome to DhanSetu.", "success");
       }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
@@ -835,16 +903,52 @@ export function AccessPage({ mode }: AccessPageProps) {
               required
             />
             {mode === "register" && (
-              <FormField
-                id="email"
-                label="Email address"
-                type="email"
-                autoComplete="off"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                error={fieldErrors.email}
-                required
-              />
+              <>
+                <FormField
+                  id="email"
+                  label="Email address"
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  error={fieldErrors.email}
+                  required
+                />
+                <div className="access-links-row" style={{ marginTop: -8 }}>
+                  <span className="password-guidance" style={{ margin: 0 }}>
+                    {signupOtpSent ? "Code sent — check your inbox" : "Verify your email (recommended)"}
+                  </span>
+                  <button
+                    className="access-link-button"
+                    type="button"
+                    disabled={signupOtpSending || signupOtpCooldown > 0 || !email.trim()}
+                    onClick={() => void handleSendSignupOtp()}
+                  >
+                    {signupOtpSending
+                      ? "Sending…"
+                      : signupOtpCooldown > 0
+                        ? `Resend OTP in ${signupOtpCooldown}s`
+                        : signupOtpSent
+                          ? "Resend OTP"
+                          : "Send email OTP"}
+                  </button>
+                </div>
+                {signupOtpSent && (
+                  <FormField
+                    id="signup_email_otp"
+                    label="6-digit email verification code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    placeholder="Enter 6-digit OTP"
+                    value={signupOtp}
+                    onChange={(event) =>
+                      setSignupOtp(event.target.value.replace(/\D+/g, "").slice(0, 6))
+                    }
+                    error={fieldErrors.email_otp}
+                  />
+                )}
+              </>
             )}
             <FormField
               id="password"
