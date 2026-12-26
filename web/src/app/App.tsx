@@ -22,6 +22,7 @@ import { AccessPage } from "../features/authentication/pages/AccessPage";
 import { SessionProvider, useSession } from "./SessionContext";
 import { FeatureConfigProvider, useFeatureConfig } from "./FeatureConfigContext";
 import { ThemeProvider } from "./ThemeContext";
+import { UnsavedChangesProvider } from "./UnsavedChangesContext";
 import type { ReactNode } from "react";
 
 const appMetadata = {
@@ -55,11 +56,13 @@ function ProtectedApp() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return (
-    <AppShell>
-      <div key={location.pathname} className="ds-page-enter">
-        <Outlet />
-      </div>
-    </AppShell>
+    <UnsavedChangesProvider>
+      <AppShell>
+        <div key={location.pathname} className="ds-page-enter">
+          <Outlet />
+        </div>
+      </AppShell>
+    </UnsavedChangesProvider>
   );
 }
 

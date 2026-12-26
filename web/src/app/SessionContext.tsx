@@ -1,7 +1,9 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -37,6 +39,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [csrfToken, setCsrfToken] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const userFingerprintRef = useRef<string>("");
+  const lastSyncAtRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
+
+  const applySession = useCallback((session: AuthenticatedUser) => {
+    const nextFingerprint = JSON.stringify(session);
+    if (nextFingerprint !== userFingerprintRef.current) {
+      userFingerprintRef.current = nextFingerprint;
+      setUser(session);
+    }
+  }, []);
 
   async function refresh() {
     const [csrf, session] = await Promise.all([
@@ -45,8 +58,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ]);
     setCsrfToken(csrf);
     if (session.authenticated) {
-      setUser(session);
+      applySession(session);
     } else {
+      userFingerprintRef.current = "";
       setUser(null);
       if (session.session_end_message) {
         setError(session.session_end_message);
@@ -60,10 +74,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ([csrf, session]) => {
         if (!active) return;
         setCsrfToken(csrf);
-        setUser(session.authenticated ? session : null);
+        if (session.authenticated) {
+          applySession(session);
+        } else {
+          userFingerprintRef.current = "";
+          setUser(null);
+        }
         if (!session.authenticated && session.session_end_message) {
           setError(session.session_end_message);
         }
+        lastSyncAtRef.current = Date.now();
         setLoading(false);
       },
       (error: unknown) => {
@@ -94,6 +114,67 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("dhansetu:session-ended", handleSessionEnded);
   }, []);
 
+  // Multi-device active-tab live sync: polls every 25s ONLY while tab is visible,
+  // and syncs immediately when returning to the tab or focusing the window (4s throttle).
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    const runSync = async (force = false) => {
+      if (!active || document.visibilityState !== "visible") return;
+      if (syncInFlightRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastSyncAtRef.current < 4_000) return;
+
+      syncInFlightRef.current = true;
+      lastSyncAtRef.current = now;
+      try {
+        const session = await fetchSession();
+        if (!active) return;
+        if (session.authenticated) {
+          applySession(session);
+          window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+        } else {
+          userFingerprintRef.current = "";
+          setUser(null);
+          if (session.session_end_message) {
+            setError(session.session_end_message);
+          }
+        }
+      } catch {
+        // Ignore transient network hiccups during background sync
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void runSync(true);
+      }
+    }, 25_000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void runSync(false);
+      }
+    };
+
+    const onFocus = () => {
+      void runSync(false);
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user?.username, applySession]);
+
   async function authenticate(
     action: (token: string) => Promise<AuthenticatedUser>,
   ) {
@@ -112,7 +193,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       const refreshedCsrfToken = await fetchCsrfToken();
       setCsrfToken(refreshedCsrfToken);
-      setUser(authenticatedUser);
+      applySession(authenticatedUser);
     } catch (requestError) {
       const message = requestError instanceof Error
         ? requestError.message
@@ -137,6 +218,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function logout() {
     setError(null);
     await logoutRequest(csrfToken);
+    userFingerprintRef.current = "";
     setUser(null);
     setCsrfToken(await fetchCsrfToken());
   }

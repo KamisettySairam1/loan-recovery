@@ -42,8 +42,22 @@ class FinancialSummaryView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
-        month_start = date(today.year, today.month, 1)
-        current_transactions = FinanceTransaction.objects.filter(
+        period_param = (request.query_params.get("period") or "month").strip().lower()
+        is_year = period_param == "year"
+        period = "year" if is_year else "month"
+
+        if is_year:
+            period_start = date(today.year, 1, 1)
+            period_months = today.month
+            period_label = f"{today.year} YTD ({period_months} mo)"
+            chart_months = [date(today.year, m, 1) for m in range(1, today.month + 1)]
+        else:
+            period_start = date(today.year, today.month, 1)
+            period_months = 1
+            period_label = f"{month_abbr[today.month]} {today.year}"
+            chart_months = six_month_window(today)
+
+        period_transactions = FinanceTransaction.objects.filter(
             user=request.user,
             is_deleted=False,
             is_active=True,
@@ -52,20 +66,21 @@ class FinancialSummaryView(APIView):
                 FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
                 FinanceTransaction.ApprovalStatus.APPROVED,
             ),
-            transaction_date__gte=month_start,
+            transaction_date__gte=period_start,
             transaction_date__lte=today,
         )
-        current_totals = current_transactions.aggregate(
+        period_totals = period_transactions.aggregate(
             income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
             expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
         )
         monthly_take_home_income = request.user.monthly_take_home_income
         base_monthly_income = monthly_take_home_income or Decimal("0.00")
-        additional_income = current_totals["income"] or Decimal("0.00")
-        income = base_monthly_income + additional_income
-        expenses = current_totals["expenses"] or Decimal("0.00")
+        base_period_income = base_monthly_income * period_months
+        additional_income = period_totals["income"] or Decimal("0.00")
+        income = base_period_income + additional_income
+        expenses = period_totals["expenses"] or Decimal("0.00")
         category_breakdown = list(
-            current_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
+            period_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
             .values("category")
             .annotate(amount=Sum("amount"))
             .order_by("-amount", "category")
@@ -81,7 +96,7 @@ class FinancialSummaryView(APIView):
                     FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
                     FinanceTransaction.ApprovalStatus.APPROVED,
                 ),
-                transaction_date__gte=six_month_window(today)[0],
+                transaction_date__gte=chart_months[0],
                 transaction_date__lte=today,
             )
             .annotate(month=TruncMonth("transaction_date"))
@@ -102,7 +117,7 @@ class FinancialSummaryView(APIView):
                 + (monthly_by_date.get(month, {}).get("income") or Decimal("0.00")),
                 "expenses": monthly_by_date.get(month, {}).get("expenses") or Decimal("0.00"),
             }
-            for month in six_month_window(today)
+            for month in chart_months
         ]
         loans = Loan.objects.filter(
             user=request.user,
@@ -134,13 +149,18 @@ class FinancialSummaryView(APIView):
             is_active=True,
             is_current=True,
         ).aggregate(total=Sum("outstanding_amount"))["total"] or Decimal("0.00")
-        net_position = balance + assets + lent - borrowed - liabilities
+        total_owned = balance + assets + lent
+        total_owed = borrowed + liabilities
+        net_position = total_owned - total_owed
         savings_rate = (
             ((income - expenses) / income * Decimal("100")).quantize(Decimal("0.01"))
             if income
             else Decimal("0.00")
         )
         payload = {
+            "period": period,
+            "period_label": period_label,
+            "period_months": period_months,
             "annual_gross_income": request.user.annual_gross_income,
             "monthly_take_home_income": monthly_take_home_income,
             "estimated_monthly_surplus": (
@@ -150,6 +170,7 @@ class FinancialSummaryView(APIView):
             ),
             "income": income,
             "base_monthly_income": base_monthly_income,
+            "base_period_income": base_period_income,
             "additional_income": additional_income,
             "expenses": expenses,
             "balance": balance,
@@ -157,6 +178,8 @@ class FinancialSummaryView(APIView):
             "liabilities": liabilities,
             "lent": lent,
             "borrowed": borrowed,
+            "total_owned": total_owned,
+            "total_owed": total_owed,
             "cash_flow": income - expenses,
             "net_position": net_position,
             "savings_rate": savings_rate,

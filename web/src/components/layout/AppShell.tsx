@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { FloatingAiAssistant } from "../../features/assistant/FloatingAiAssistant";
+import { FloatingCalculator } from "../ui/FloatingCalculator";
 import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
 import { HeaderNav } from "./HeaderNav";
 
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </footer>
       </main>
+      <FloatingCalculator />
       {isEnabled("ai_assistant") && <FloatingAiAssistant />}
     </div>
   );

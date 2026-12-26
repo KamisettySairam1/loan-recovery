@@ -29,10 +29,15 @@ export function NotificationsMenu() {
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    const onSync = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+      }
+    };
+    window.addEventListener("dhansetu:sync-tick", onSync);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      window.removeEventListener("dhansetu:sync-tick", onSync);
     };
   }, []);
 

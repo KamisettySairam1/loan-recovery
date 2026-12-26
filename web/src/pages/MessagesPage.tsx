@@ -134,7 +134,7 @@ export function MessagesPage() {
         </span>
       </section>
 
-      <form className="community-toolbar" onSubmit={(e) => void handleStart(e)}>
+      <form className="community-toolbar" data-ignore-unsaved="true" onSubmit={(e) => void handleStart(e)}>
         <input
           type="text"
           placeholder="Start chat with a member username…"
@@ -192,7 +192,7 @@ export function MessagesPage() {
                   </div>
                 ))}
               </div>
-              <form className="chat-composer" onSubmit={(e) => void handleSend(e)}>
+              <form className="chat-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
                 <input
                   type="text"
                   placeholder="Write an encrypted message…"

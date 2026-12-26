@@ -37,21 +37,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    void getThemePreference().then(
-      (preference) => {
-        if (active) {
-          setThemeState(preference.theme);
-          setError(null);
-        }
-      },
-      (requestError: unknown) => {
-        if (active) {
-          setError(requestError instanceof Error ? requestError.message : "Theme preference could not be loaded.");
-        }
-      },
-    );
+    const syncTheme = () => {
+      void getThemePreference().then(
+        (preference) => {
+          if (active) {
+            setThemeState((curr) => (curr === preference.theme ? curr : preference.theme));
+            setError(null);
+          }
+        },
+        (requestError: unknown) => {
+          if (active) {
+            setError(requestError instanceof Error ? requestError.message : "Theme preference could not be loaded.");
+          }
+        },
+      );
+    };
+    syncTheme();
+    window.addEventListener("dhansetu:sync-tick", syncTheme);
     return () => {
       active = false;
+      window.removeEventListener("dhansetu:sync-tick", syncTheme);
     };
   }, [user]);
 

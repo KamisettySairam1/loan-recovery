@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
 import { useTheme } from "../../app/ThemeContext";
 import { useModalScrollLock } from "../ui/useModalScrollLock";
+import { LifestyleSimulatorModal } from "../ui/LifestyleSimulatorModal";
+import { AppTooltip } from "../ui/Tooltip";
 import { useReport } from "../../features/complaints/ReportModal";
 import { NotificationsMenu } from "../../features/notifications/NotificationsMenu";
 
@@ -47,6 +50,7 @@ export function HeaderNav() {
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [lifestyleOpen, setLifestyleOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
   const closeMobile = useCallback(() => setMobileOpen(false), []);
@@ -196,6 +200,25 @@ export function HeaderNav() {
       </div>
 
       <div className="fuse-header-right">
+        <AppTooltip content="Lifestyle Spend Check" delayMs={600}>
+          <button
+            className="header-icon-btn header-lifestyle-btn"
+            type="button"
+            aria-label="Open Monthly Lifestyle Spend Check"
+            onClick={() => {
+              setOpenMenu(null);
+              setLifestyleOpen(true);
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              <path d="M21 12h-6a2 2 0 0 0 0 4h6v-4Z" />
+              <path d="M8 10h4" />
+              <path d="M8 14h2" />
+            </svg>
+          </button>
+        </AppTooltip>
+
         {notificationsEnabled && <NotificationsMenu />}
 
         <button
@@ -289,53 +312,84 @@ export function HeaderNav() {
       </div>
     </header>
 
-      {mobileOpen && (
-        <>
-          <div
-            className="fuse-mobile-backdrop"
-            aria-hidden="true"
-            onClick={closeMobile}
-          />
-          <nav className="fuse-mobile-menu" aria-label="Mobile navigation">
-            {isEnabled("overview") && (
-              <NavLink
-                className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                to={overviewRoute}
-                end
-                onClick={closeMobile}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">{overviewIcon}</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>{overviewLabel}</strong>
-                  <span>{String(overviewMeta.description || "Dashboard summary")}</span>
-                </span>
-              </NavLink>
-            )}
-            {moduleGroups.map((group) => (
-              <div key={group.id} style={{ display: "grid", gap: 4 }}>
-                <div className="nav-caption fuse-mobile-group-title">
-                  <span aria-hidden="true">{group.icon}</span>
-                  <span>{group.label}</span>
-                </div>
-                {group.items.map((item) => (
-                  <NavLink
-                    className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                    key={item.to}
-                    to={item.to}
-                    onClick={closeMobile}
-                  >
-                    <span className="fuse-dropdown-icon" aria-hidden="true">{item.icon}</span>
-                    <span className="fuse-dropdown-copy">
-                      <strong>{item.label}</strong>
-                      <span>{item.description}</span>
-                    </span>
-                  </NavLink>
-                ))}
+      {mobileOpen &&
+        createPortal(
+          <>
+            <div
+              className="fuse-mobile-backdrop"
+              aria-hidden="true"
+              onClick={closeMobile}
+            />
+            <nav className="fuse-mobile-menu" aria-label="Mobile navigation">
+              <div className="fuse-mobile-header">
+                <NavLink className="fuse-brand" to={overviewRoute} onClick={closeMobile}>
+                  <span className="brand-mark">{brandMark}</span>
+                  <span>{brandName}</span>
+                </NavLink>
+                <button
+                  className="icon-close-button fuse-mobile-close"
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={closeMobile}
+                >
+                  ×
+                </button>
               </div>
-            ))}
-          </nav>
-        </>
-      )}
+              {isEnabled("overview") && (
+                <NavLink
+                  className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
+                  to={overviewRoute}
+                  end
+                  onClick={closeMobile}
+                >
+                  <span className="fuse-dropdown-icon" aria-hidden="true">{overviewIcon}</span>
+                  <span className="fuse-dropdown-copy">
+                    <strong>{overviewLabel}</strong>
+                    <span>{String(overviewMeta.description || "Dashboard summary")}</span>
+                  </span>
+                </NavLink>
+              )}
+              <button
+                className="fuse-dropdown-item"
+                type="button"
+                onClick={() => {
+                  closeMobile();
+                  setLifestyleOpen(true);
+                }}
+              >
+                <span className="fuse-dropdown-icon" aria-hidden="true">₹</span>
+                <span className="fuse-dropdown-copy">
+                  <strong>Lifestyle Spend Check</strong>
+                  <span>Test if a spend is safe before you buy</span>
+                </span>
+              </button>
+              {moduleGroups.map((group) => (
+                <div key={group.id} style={{ display: "grid", gap: 4 }}>
+                  <div className="nav-caption fuse-mobile-group-title">
+                    <span aria-hidden="true">{group.icon}</span>
+                    <span>{group.label}</span>
+                  </div>
+                  {group.items.map((item) => (
+                    <NavLink
+                      className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
+                      key={item.to}
+                      to={item.to}
+                      onClick={closeMobile}
+                    >
+                      <span className="fuse-dropdown-icon" aria-hidden="true">{item.icon}</span>
+                      <span className="fuse-dropdown-copy">
+                        <strong>{item.label}</strong>
+                        <span>{item.description}</span>
+                      </span>
+                    </NavLink>
+                  ))}
+                </div>
+              ))}
+            </nav>
+          </>,
+          document.body,
+        )}
+      <LifestyleSimulatorModal open={lifestyleOpen} onClose={() => setLifestyleOpen(false)} />
     </>
   );
 }

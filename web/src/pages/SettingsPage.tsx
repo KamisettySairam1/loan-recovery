@@ -100,6 +100,31 @@ export function SettingsPage() {
         panNumber.trim() !== ""),
   );
 
+  // Sync profile updates made on another device when this tab is active (never clobber local edits)
+  useEffect(() => {
+    let active = true;
+    const onSync = () => {
+      if (isProfileDirty || profileSaving || document.visibilityState !== "visible") return;
+      void getProfile().then(
+        (latest) => {
+          if (!active) return;
+          setSavedProfile(latest);
+          setProfile((curr) =>
+            curr && JSON.stringify(curr) === JSON.stringify(latest) ? curr : latest,
+          );
+        },
+        () => {
+          // Ignore transient background sync errors
+        },
+      );
+    };
+    window.addEventListener("dhansetu:sync-tick", onSync);
+    return () => {
+      active = false;
+      window.removeEventListener("dhansetu:sync-tick", onSync);
+    };
+  }, [isProfileDirty, profileSaving]);
+
   const hasExistingPassword = profile?.has_password !== false;
   const isPasswordReady = Boolean(
     (hasExistingPassword ? currentPassword : true) && newPassword && confirmPassword,
